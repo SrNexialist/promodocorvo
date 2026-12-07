@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Promos do Corvo | Achados & Ofertas</title>
+  <meta name="description" content="Achados de Setup, Leitura & Décor garimpados pelo Corvo. Busque pelo número do episódio (#01, #02...)." />
+  <link rel="icon" type="image/png" href="assets/logo.png" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="bg-layer" aria-hidden="true"></div>
+
+  <main class="shell">
+    <header class="hero">
+      <div class="crest-wrap">
+        <img src="assets/logo.png" alt="Logo Promos do Corvo" class="crest" />
+      </div>
+      <h1>Promos do Corvo</h1>
+      <p class="handle">@promo.corvo</p>
+      <p class="tagline">Achados de Setup, Leitura &amp; Décor garimpados para o ninho.</p>
+
+      <div class="hero-actions">
+        <a
+          class="btn btn-ember"
+          href="https://t.me/promosdocorvo"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          Canal de Ofertas no Telegram
+        </a>
+      </div>
+    </header>
+
+    <section class="controls" aria-label="Busca e filtros">
+      <label class="search-box">
+        <span class="sr-only">Buscar por episódio ou produto</span>
+        <input
+          id="searchInput"
+          type="search"
+          placeholder="Buscar por #05, teclado, luminária..."
+          autocomplete="off"
+        />
+      </label>
+
+      <div class="chips" id="categoryChips" role="tablist" aria-label="Categorias">
+        <button class="chip active" data-category="all" type="button">Todos</button>
+        <button class="chip" data-category="Tech" type="button">Tech</button>
+        <button class="chip" data-category="Leitura" type="button">Leitura</button>
+        <button class="chip" data-category="Décor & Cozy" type="button">Décor &amp; Cozy</button>
+      </div>
+    </section>
+
+    <section id="grid" class="grid" aria-live="polite"></section>
+
+    <div id="emptyState" class="empty hidden">
+      <p>Nenhum achado liberado para essa busca ainda.</p>
+      <small>Se você veio de um Reel recém-postado, confira o canal do Telegram ou volte em alguns minutos.</small>
+    </div>
+
+    <footer class="footer">
+      <p>— ✦ Promos do Corvo ✦ —</p>
+      <small>Links de afiliado verificados. Preços sujeitos à alteração na loja.</small>
+    </footer>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>

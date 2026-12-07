@@ -1,0 +1,51 @@
+{
+  "brand": "Promos do Corvo",
+  "handle": "@promo.corvo",
+  "updated_at": "2026-12-07T18:49:41-03:00",
+  "items": [
+    {
+      "ep": 4,
+      "code": "#04",
+      "title": "Barra de LED Inteligente com Sensor (USB)",
+      "category": "Décor & Cozy",
+      "price": "",
+      "url": "https://s.shopee.com.br/LpJPYHM0a",
+      "cover": "covers/ep-04.jpg",
+      "publish_at": "",
+      "updated_at": "2026-12-07T18:49:40-03:00"
+    },
+    {
+      "ep": 3,
+      "code": "#03",
+      "title": "Estabilizador Smart",
+      "category": "Tech",
+      "price": "",
+      "url": "https://s.shopee.com.br/7pvKDoeZbS",
+      "cover": "covers/ep-03.jpg",
+      "publish_at": "",
+      "updated_at": "2026-12-07T18:49:40-03:00"
+    },
+    {
+      "ep": 2,
+      "code": "#02",
+      "title": "Torre Organizadora p/ Headset e Controles (RGB)",
+      "category": "Tech",
+      "price": "",
+      "url": "https://s.shopee.com.br/50b8sFfR5O",
+      "cover": "covers/ep-02.jpg",
+      "publish_at": "",
+      "updated_at": "2026-12-07T18:49:40-03:00"
+    },
+    {
+      "ep": 1,
+      "code": "#01",
+      "title": "Suporte Tablet e Celular Metálico Rotativo",
+      "category": "Tech",
+      "price": "",
+      "url": "https://s.shopee.com.br/2gDCxbzFYD",
+      "cover": "covers/ep-01.jpg",
+      "publish_at": "",
+      "updated_at": "2026-12-07T18:49:41-03:00"
+    }
+  ]
+}
