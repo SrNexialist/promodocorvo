@@ -39,12 +39,19 @@ function getMessageTargetId(accessToken, igUserId) {
   return "me";
 }
 
-// Variações sorteadas automaticamente nas respostas públicas aos comentários
+// Variações sorteadas automaticamente nas respostas públicas aos comentários ({user} = @ da pessoa)
 const PUBLIC_COMMENT_REPLIES = [
-  "Olá, pousei na sua DM! — ass: Corvo",
-  "Pousei direto na sua DM com o acesso. — ass: Corvo",
-  "Pousei na sua DM antes que o estoque acabe! — ass: Corvo",
+  "Olá, {user}! Pousei na sua DM! — ass: Corvo",
+  "Pousei direto na sua DM com o acesso, {user}. — ass: Corvo",
+  "Pousei na sua DM antes que o estoque acabe, {user}! — ass: Corvo",
 ];
+
+function formatPublicReply(rawUsername) {
+  const template = pickRandom(PUBLIC_COMMENT_REPLIES);
+  const cleanUser = String(rawUsername || "").trim().replace(/^@+/, "");
+  const mention = cleanUser ? `@${cleanUser}` : "por aqui";
+  return template.replace(/\{user\}/g, mention);
+}
 
 // Variações opcionais para o texto da 1ª DM de boas-vindas (antes do botão)
 const WELCOME_TITLES = [
@@ -347,16 +354,22 @@ async function processCommentChange(entryId, changeValue, env) {
   const commentText = String(changeValue.text || "").trim();
   const mediaId = String((changeValue.media && changeValue.media.id) || "").trim();
   const fromId = String((changeValue.from && changeValue.from.id) || "").trim();
-  const fromUsername = normalizeText((changeValue.from && changeValue.from.username) || "");
+  const rawFromUsername = String((changeValue.from && changeValue.from.username) || "").trim();
+  const fromUsername = normalizeText(rawFromUsername);
   const botUsername = normalizeText(getCfg(env, "BOT_USERNAME"));
   const igUserId = String(entryId || getCfg(env, "IG_USER_ID")).trim();
+
+  console.log("Comentário recebido:", { commentId, fromUsername: rawFromUsername, mediaId, commentText });
 
   if (!commentId || !commentText) return;
   if (fromId && entryId && fromId === String(entryId)) return;
   if (fromUsername && botUsername && fromUsername === botUsername) return;
 
   const keyword = getCfg(env, "TRIGGER_KEYWORD");
-  if (!matchesTrigger(commentText, keyword)) return;
+  if (!matchesTrigger(commentText, keyword)) {
+    console.log("Comentário ignorado (não bateu com trigger):", keyword);
+    return;
+  }
 
   const apiVersion = getCfg(env, "GRAPH_API_VERSION");
   const vitrineBaseUrl = getCfg(env, "VITRINE_BASE_URL");
@@ -387,7 +400,7 @@ async function processCommentChange(entryId, changeValue, env) {
   );
 
   if (sent && getCfg(env, "REPLY_PUBLIC_COMMENT").toLowerCase() === "true") {
-    await replyPublicComment(commentId, pickRandom(PUBLIC_COMMENT_REPLIES), accessToken, apiVersion);
+    await replyPublicComment(commentId, formatPublicReply(rawFromUsername), accessToken, apiVersion);
   }
 }
 
