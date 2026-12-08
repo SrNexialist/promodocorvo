@@ -118,6 +118,7 @@
     try {
       let cachedPath = "";
       let chipLabel = "";
+      let finalLink = item.affiliate_url || "";
       if (item.has_video && item.video_url) {
         triggerBtn.textContent = "Baixando .mp4...";
         const dlResp = await fetch("/api/radar/download-video", {
@@ -126,6 +127,8 @@
           body: JSON.stringify({
             video_url: item.video_url,
             product_id: item.product_id,
+            detail_url: item.detail_url || "",
+            source: item.source || "aliexpress",
           }),
         });
         const dlData = await dlResp.json();
@@ -133,13 +136,14 @@
           throw new Error(dlData.error || "Falha ao baixar o vídeo .mp4.");
         }
         cachedPath = dlData.radar_video_path;
+        if (dlData.short_url) finalLink = dlData.short_url;
         const sizeMb = (Number(dlData.size_bytes || 0) / (1024 * 1024)).toFixed(1);
         chipLabel = `Vídeo importado do Radar (${dlData.filename} • ${sizeMb} MB)`;
       }
 
       form.elements.category.value = item.category || "tech";
       form.elements.title.value = item.title || "";
-      form.elements.link.value = item.affiliate_url || "";
+      form.elements.link.value = finalLink;
       form.elements.price.value = item.price_formatted || "";
       form.elements.hook.value =
         `Achado garimpado no ${item.source_label || "AliExpress"}` +

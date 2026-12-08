@@ -550,9 +550,27 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
         payload = json.loads(self._read_body().decode("utf-8") or "{}")
         video_url = str(payload.get("video_url") or "").strip()
         product_id = str(payload.get("product_id") or "video").strip()
+        detail_url = str(payload.get("detail_url") or "").strip()
+        source = str(payload.get("source") or "aliexpress").strip().lower()
         if not video_url:
             self._send_json({"ok": False, "error": "URL do vídeo ausente."}, HTTPStatus.BAD_REQUEST)
             return
+
+        short_url = ""
+        if source == "aliexpress" and detail_url:
+            try:
+                from src.video_radar import AliExpressRadarClient, load_affiliate_credentials
+
+                creds = load_affiliate_credentials()
+                if creds.get("ALIEXPRESS_APP_KEY") and creds.get("ALIEXPRESS_APP_SECRET") and creds.get("ALIEXPRESS_TRACKING_ID"):
+                    cli = AliExpressRadarClient(
+                        creds["ALIEXPRESS_APP_KEY"],
+                        creds["ALIEXPRESS_APP_SECRET"],
+                        creds["ALIEXPRESS_TRACKING_ID"],
+                    )
+                    short_url = cli.generate_short_link(detail_url)
+            except Exception:
+                short_url = ""
 
         try:
             dest = download_radar_video(video_url, product_id, cache_dir=RADAR_CACHE_DIR)
@@ -564,6 +582,7 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
                     "video_url": f"/media/output/{rel_path}",
                     "size_bytes": dest.stat().st_size,
                     "filename": dest.name,
+                    "short_url": short_url,
                 }
             )
         except VideoRadarError as exc:
