@@ -539,13 +539,28 @@ def render_cover_image(
     return output_path
 
 
+def compute_cta_window(target_duration: float) -> tuple[float, float]:
+    """Calcula (inicio, duracao) do CTA proporcional ao tempo do vídeo.
+
+    - Vídeos < 10s: entra em até 4.0s (ou na metade se for mais curto que 8s).
+    - Vídeos >= 10s: entra proporcionalmente entre 5.0s (10s) e 6.0s (12s+).
+    """
+    dur = max(1.5, float(target_duration))
+    if dur < 10.0:
+        cta_start = min(4.0, max(0.5, dur * 0.5))
+    else:
+        cta_start = min(6.0, 5.0 + (dur - 10.0) * 0.5)
+    cta_duration = max(1.0, dur - cta_start)
+    return round(cta_start, 2), round(cta_duration, 2)
+
+
 def render_reel_video(
     input_video: Path,
     output_video: Path,
     episode_code: str,
     keyword: str = "CORVO",
     max_duration: float = 12.0,
-    cta_seconds: float = 3.2,
+    cta_seconds: float | None = None,
     enhance_video: bool = True,
 ) -> VideoMetadata:
     """Renderiza Reel 9:16 (1080x1920) com melhoria visual e animação suave do card CTA."""
@@ -558,8 +573,11 @@ def render_reel_video(
     elif target_duration <= 0:
         target_duration = max_duration if max_duration > 0 else 10.0
 
-    cta_duration = min(target_duration, max(1.6, cta_seconds))
-    cta_start = max(0.0, target_duration - cta_duration)
+    if cta_seconds is not None and cta_seconds > 0:
+        cta_duration = min(target_duration, max(1.6, cta_seconds))
+        cta_start = max(0.0, target_duration - cta_duration)
+    else:
+        cta_start, cta_duration = compute_cta_window(target_duration)
     cta_end = target_duration
     scrim_fade_in = min(0.45, cta_duration * 0.22)
     scrim_fade_out = 0.35 if cta_duration >= 1.4 else 0.0

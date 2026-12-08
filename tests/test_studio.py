@@ -14,6 +14,7 @@ import requests
 from src.reel_generator import (
     BRAND_DIR,
     build_caption,
+    compute_cta_window,
     format_episode_code,
     generate_post_bundle,
     probe_video,
@@ -39,6 +40,14 @@ class TestReelGeneratorAndVitrine(unittest.TestCase):
         self.assertIn("Luminária Magnética USB - EP. 05 🐦", caption)
         self.assertIn("Comenta CORVO aqui embaixo", caption)
         self.assertIn("#05 no link da bio", caption)
+
+    def test_compute_cta_window_matches_proportional_timing(self) -> None:
+        self.assertEqual(compute_cta_window(8.0), (4.0, 4.0))
+        self.assertEqual(compute_cta_window(9.5), (4.0, 5.5))
+        self.assertEqual(compute_cta_window(10.0), (5.0, 5.0))
+        self.assertEqual(compute_cta_window(11.0), (5.5, 5.5))
+        self.assertEqual(compute_cta_window(12.0), (6.0, 6.0))
+        self.assertEqual(compute_cta_window(15.0), (6.0, 9.0))
 
     def test_vitrine_upsert_keeps_newest_first(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:
