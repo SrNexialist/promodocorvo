@@ -26,35 +26,40 @@ NICHE_KEYWORDS: dict[str, list[str]] = {
     "tech": [
         "teclado mecanico",
         "mouse gamer sem fio",
-        "hub usb c",
         "fone bluetooth",
-        "microfone usb",
+        "mini projetor portatil",
         "barra led monitor",
-        "suporte notebook",
+        "carregador inducao",
+        "hub usb c",
+        "smartwatch",
+        "microfone usb",
+        "caixa de som bluetooth",
     ],
-    "decor": [
+    "casa": [
         "luminaria sensor",
         "luminaria mesa led",
         "umidificador chama",
+        "mini processador usb",
+        "organizador mesa escritorio",
         "relogio digital mesa",
         "projetor galaxia",
-        "organizador mesa escritorio",
-        "abajur recarregavel",
+        "dispensador sabonete automatico",
+        "vela led",
     ],
-    "leitura": [
-        "luminaria leitura livro",
-        "suporte leitura livro",
-        "marca pagina magnetico",
-        "suporte tablet leitura",
-        "luz leitura led clip",
+    "natal": [
+        "cortina led natal",
+        "projetor natal led",
+        "luminaria decorativa led",
+        "caixa de som portatil",
+        "fone tws bluetooth",
     ],
 }
 
 NICHE_LABELS: dict[str, str] = {
-    "all": "Todos os nichos",
-    "tech": "Tech & Setup",
-    "decor": "Décor & Cozy",
-    "leitura": "Leitura",
+    "all": "Mix Estratégico (Tech > Casa)",
+    "tech": "Tech & Gadgets",
+    "casa": "Casa & Décor",
+    "natal": "Presentes & Fim de Ano",
 }
 
 NEGATIVE_KEYWORDS = (
@@ -184,12 +189,31 @@ def _clean_display_title(raw_title: str) -> str:
 
 
 def _infer_studio_category(title: str, niche_hint: str = "") -> str:
+    if niche_hint == "casa":
+        return "decor"
     if niche_hint in {"tech", "decor", "leitura"}:
         return niche_hint
     low = title.lower()
     if any(w in low for w in ("livro", "leitura", "marca pagina", "marca-página", "kindle")):
         return "leitura"
-    if any(w in low for w in ("luminaria", "luminária", "abajur", "umidificador", "decor", "projetor", "relogio", "relógio")):
+    if any(
+        w in low
+        for w in (
+            "luminaria",
+            "luminária",
+            "abajur",
+            "umidificador",
+            "decor",
+            "projetor",
+            "relogio",
+            "relógio",
+            "cozinha",
+            "processador",
+            "sabonete",
+            "vela",
+            "natal",
+        )
+    ):
         return "decor"
     return "tech"
 
@@ -407,17 +431,21 @@ def normalize_aliexpress_product(
 def _build_keywords_for_search(niche: str, keyword: str) -> list[tuple[str, str]]:
     clean_kw = keyword.strip()
     if clean_kw:
-        hint = niche if niche in {"tech", "decor", "leitura"} else ""
+        hint = "decor" if niche == "casa" else (niche if niche in {"tech", "decor", "leitura"} else "")
         return [(clean_kw, hint)]
 
-    if niche in NICHE_KEYWORDS:
-        return [(kw, niche) for kw in NICHE_KEYWORDS[niche][:4]]
+    # Compatibilidade se vier "decor"
+    resolved_niche = "casa" if niche == "decor" else niche
+    if resolved_niche in NICHE_KEYWORDS:
+        hint = "decor" if resolved_niche == "casa" else ("tech" if resolved_niche == "tech" else "")
+        return [(kw, hint) for kw in NICHE_KEYWORDS[resolved_niche][:5]]
 
-    # "all": mistura balanceada dos 3 nichos
+    # "all": proporção ponderada Tech > Casa & Décor (4 queries Tech + 2 queries Casa)
     combined: list[tuple[str, str]] = []
-    for n_key in ("tech", "decor", "leitura"):
-        for kw in NICHE_KEYWORDS[n_key][:2]:
-            combined.append((kw, n_key))
+    for kw in NICHE_KEYWORDS["tech"][:4]:
+        combined.append((kw, "tech"))
+    for kw in NICHE_KEYWORDS["casa"][:2]:
+        combined.append((kw, "decor"))
     return combined
 
 
