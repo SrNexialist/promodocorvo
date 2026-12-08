@@ -23,6 +23,7 @@ const DEFAULTS = {
   GRAPH_API_VERSION: "v22.0",
   TELEGRAM_URL: "https://t.me/promosdocorvo",
   IG_USER_ID: "17841468531352436",
+  PAGE_ID: "1408657562338353",
 };
 
 function getApiBase(accessToken, apiVersion) {
@@ -254,6 +255,55 @@ function buildFallbackText(item, vitrineBaseUrl, telegramUrl) {
   return `${DELIVERY_TITLE}\n\nVitrine do Corvo: ${cleanBase}/\nTelegram: ${telegramUrl}`;
 }
 
+async function fetchPageAccessToken(pageId, accessToken, apiVersion) {
+  if (!pageId || !accessToken || !String(accessToken).startsWith("EAA")) return "";
+  try {
+    const url = `https://graph.facebook.com/${apiVersion}/${encodeURIComponent(pageId)}?fields=access_token`;
+    const resp = await fetch(url, {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+    if (!resp.ok) return "";
+    const data = await resp.json();
+    return String(data.access_token || "").trim();
+  } catch {
+    return "";
+  }
+}
+
+async function tryTakeThreadControl(recipientId, accessToken, apiVersion, igUserId, pageId) {
+  if (!recipientId || !accessToken || !String(accessToken).startsWith("EAA")) return false;
+  const pageToken = (await fetchPageAccessToken(pageId, accessToken, apiVersion)) || accessToken;
+  const targets = [];
+  if (pageId) targets.push({ id: pageId, token: pageToken });
+  if (igUserId && igUserId !== pageId) targets.push({ id: igUserId, token: accessToken });
+
+  for (const target of targets) {
+    try {
+      const url = `https://graph.facebook.com/${apiVersion}/${encodeURIComponent(target.id)}/take_thread_control`;
+      const resp = await fetch(url, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${target.token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          recipient: { id: recipientId },
+          metadata: "promos_corvo_auto_reply",
+        }),
+      });
+      const bodyText = await resp.text();
+      if (resp.ok) {
+        console.log("take_thread_control OK em:", target.id, bodyText);
+        return true;
+      }
+      console.warn("take_thread_control falhou em:", target.id, resp.status, bodyText);
+    } catch (err) {
+      console.warn("Erro de rede em take_thread_control:", target.id, err);
+    }
+  }
+  return false;
+}
+
 async function sendInstagramMessage(
   recipient,
   messageBody,
@@ -261,37 +311,43 @@ async function sendInstagramMessage(
   apiVersion,
   igUserId,
   fallbackText = "",
+  pageId = DEFAULTS.PAGE_ID,
 ) {
   const apiBase = getApiBase(accessToken, apiVersion);
   const targetId = getMessageTargetId(accessToken, igUserId);
   const url = `${apiBase}/${encodeURIComponent(targetId)}/messages`;
-  const resp = await fetch(url, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${accessToken}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      recipient,
-      message: messageBody,
-    }),
-  });
+
+  const postMessage = (message) =>
+    fetch(url, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        recipient,
+        message,
+      }),
+    });
+
+  let resp = await postMessage(messageBody);
   if (resp.ok) return true;
 
-  console.warn("Falha ao enviar template no Instagram:", resp.status, await resp.text());
+  let errText = await resp.text();
+  if (errText.includes("2534037") && recipient && recipient.id) {
+    console.warn("Erro 2534037 (não é dono do tópico). Tentando take_thread_control...");
+    const took = await tryTakeThreadControl(recipient.id, accessToken, apiVersion, igUserId, pageId);
+    if (took) {
+      resp = await postMessage(messageBody);
+      if (resp.ok) return true;
+      errText = await resp.text();
+    }
+  }
+
+  console.warn("Falha ao enviar template no Instagram:", resp.status, errText);
   if (!fallbackText) return false;
 
-  const fallbackResp = await fetch(url, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${accessToken}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      recipient,
-      message: { text: fallbackText },
-    }),
-  });
+  const fallbackResp = await postMessage({ text: fallbackText });
   if (!fallbackResp.ok) {
     console.error("Erro no fallback de texto no Instagram:", fallbackResp.status, await fallbackResp.text());
     return false;
@@ -439,6 +495,7 @@ async function deliverEpisodeBySender(senderId, epNumber, igUserId, env, verifyF
   const vitrineBaseUrl = getCfg(env, "VITRINE_BASE_URL");
   const telegramUrl = getCfg(env, "TELEGRAM_URL");
   const botUsername = getCfg(env, "BOT_USERNAME");
+  const pageId = getCfg(env, "PAGE_ID");
 
   if (verifyFollow && getCfg(env, "REQUIRE_FOLLOW").toLowerCase() === "true") {
     const isFollowing = await checkUserFollowsBusiness(senderId, accessToken, apiVersion);
@@ -453,6 +510,7 @@ async function deliverEpisodeBySender(senderId, epNumber, igUserId, env, verifyF
         apiVersion,
         igUserId,
         fallback,
+        pageId,
       );
       return;
     }
@@ -473,6 +531,7 @@ async function deliverEpisodeBySender(senderId, epNumber, igUserId, env, verifyF
     apiVersion,
     igUserId,
     fallbackText,
+    pageId,
   );
 }
 
@@ -551,6 +610,78 @@ async function handleWebhookPayload(payload, env) {
   await Promise.allSettled(tasks);
 }
 
+async function handleSetupRouting(url, env) {
+  const tokenParam = (url.searchParams.get("token") || "").trim();
+  const expectedToken = (env.WEBHOOK_VERIFY_TOKEN || "").trim();
+  if (!expectedToken || !timingSafeEqualHex(tokenParam, expectedToken)) {
+    return new Response("Forbidden", { status: 403 });
+  }
+
+  const accessToken = (env.INSTAGRAM_ACCESS_TOKEN || "").trim();
+  if (!accessToken) {
+    return new Response(JSON.stringify({ error: "INSTAGRAM_ACCESS_TOKEN ausente" }), {
+      status: 500,
+      headers: { "Content-Type": "application/json; charset=utf-8" },
+    });
+  }
+
+  const apiVersion = getCfg(env, "GRAPH_API_VERSION");
+  const pageId = getCfg(env, "PAGE_ID");
+  const igUserId = getCfg(env, "IG_USER_ID");
+  const isFacebookToken = accessToken.startsWith("EAA");
+
+  const result = {
+    token_type: isFacebookToken ? "EAA (graph.facebook.com)" : "IG (graph.instagram.com)",
+    page_id: pageId,
+    ig_user_id: igUserId,
+  };
+
+  if (isFacebookToken) {
+    const pageToken = (await fetchPageAccessToken(pageId, accessToken, apiVersion)) || accessToken;
+    result.got_page_token = pageToken !== accessToken;
+
+    const subResp = await fetch(
+      `https://graph.facebook.com/${apiVersion}/${encodeURIComponent(pageId)}/subscribed_apps`,
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${pageToken}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          subscribed_fields: ["messages", "messaging_postbacks", "messaging_handovers"],
+        }),
+      },
+    );
+    result.subscribe_page_status = subResp.status;
+    result.subscribe_page_body = await subResp.json().catch(() => ({}));
+
+    const listResp = await fetch(
+      `https://graph.facebook.com/${apiVersion}/${encodeURIComponent(pageId)}/subscribed_apps`,
+      {
+        headers: { Authorization: `Bearer ${pageToken}` },
+      },
+    );
+    result.page_subscribed_apps_status = listResp.status;
+    result.page_subscribed_apps = await listResp.json().catch(() => ({}));
+  } else {
+    const subIgResp = await fetch(
+      `https://graph.instagram.com/${apiVersion}/me/subscribed_apps?subscribed_fields=comments,messages,messaging_postbacks`,
+      {
+        method: "POST",
+        headers: { Authorization: `Bearer ${accessToken}` },
+      },
+    );
+    result.subscribe_ig_status = subIgResp.status;
+    result.subscribe_ig_body = await subIgResp.json().catch(() => ({}));
+  }
+
+  return new Response(JSON.stringify(result, null, 2), {
+    status: 200,
+    headers: { "Content-Type": "application/json; charset=utf-8" },
+  });
+}
+
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
@@ -561,6 +692,11 @@ export default {
         JSON.stringify({ status: "ok", service: "promos-do-corvo-instagram-webhook" }),
         { status: 200, headers: { "Content-Type": "application/json; charset=utf-8" } },
       );
+    }
+
+    // Diagnóstico/inscrição da Página no roteamento da Meta (protegido pelo WEBHOOK_VERIFY_TOKEN)
+    if (request.method === "GET" && url.pathname === "/setup-routing") {
+      return handleSetupRouting(url, env);
     }
 
     // Handshake de verificação do Webhook da Meta
