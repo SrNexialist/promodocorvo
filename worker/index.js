@@ -58,6 +58,14 @@ const WELCOME_BUTTON_LABEL = "Segui! pode mandar!";
 const VERIFY_BUTTON_LABEL = "Já segui! Verificar";
 const EXPLORE_BUTTON_LABEL = "Quero!";
 
+const MENU_HOW_IT_WORKS_PAYLOAD = "MENU_HOW_IT_WORKS";
+const MENU_OFFERS_GROUP_PAYLOAD = "MENU_OFFERS_GROUP";
+
+const MENU_ITEMS = [
+  { title: "🤔 Como funciona?", payload: MENU_HOW_IT_WORKS_PAYLOAD },
+  { title: "⚡ Grupo de Ofertas", payload: MENU_OFFERS_GROUP_PAYLOAD },
+];
+
 const DELIVERY_TITLE = "Aqui está o link! Até o próximo voo! 🐦🖤";
 
 function pickRandom(list) {
@@ -256,6 +264,57 @@ function buildExploreLinksMessage(vitrineBaseUrl, telegramUrl) {
   };
 }
 
+function buildHowItWorksMessage(fullName, vitrineBaseUrl) {
+  const cleanBase = vitrineBaseUrl.replace(/\/+$/, "");
+  const cleanName = String(fullName || "").trim();
+  const greeting = cleanName
+    ? `Olá, Sr.(a) ${cleanName}! O corvo pousou por aqui.`
+    : "Olá, Sr.(a)! O corvo pousou por aqui.";
+  return {
+    attachment: {
+      type: "template",
+      payload: {
+        template_type: "button",
+        text:
+          `${greeting}\n\n` +
+          "Todos os achados dos vídeos ficam organizados pelo próprio post/número na nossa vitrine oficial. " +
+          "É só clicar abaixo e pesquisar pelo número ou nome do item.\n\n" +
+          'Se quiser algo específico que não achou por lá, é só me seguir e comentar "CORVO" no post do item que deseja e terá o link diretamente! Até outro voo.',
+        buttons: [
+          {
+            type: "web_url",
+            title: "Abrir Vitrine Oficial",
+            url: `${cleanBase}/`,
+          },
+        ],
+      },
+    },
+  };
+}
+
+function buildOffersGroupMessage(fullName, telegramUrl) {
+  const cleanName = String(fullName || "").trim();
+  const text = cleanName
+    ? `Crá-crá Crá-crá, aqui está sr.(a) ${cleanName}`
+    : "Crá-crá Crá-crá, aqui está!";
+  return {
+    attachment: {
+      type: "template",
+      payload: {
+        template_type: "button",
+        text,
+        buttons: [
+          {
+            type: "web_url",
+            title: "Grupo de Ofertas",
+            url: telegramUrl,
+          },
+        ],
+      },
+    },
+  };
+}
+
 function buildFallbackText(item, vitrineBaseUrl, telegramUrl) {
   const cleanBase = vitrineBaseUrl.replace(/\/+$/, "");
   if (item && item.url) {
@@ -442,12 +501,12 @@ async function processCommentChange(entryId, changeValue, env) {
   }
 }
 
-async function checkUserFollowsBusiness(senderId, accessToken, apiVersion, pageId = DEFAULTS.PAGE_ID) {
+async function fetchSenderProfile(senderId, accessToken, apiVersion, pageId = DEFAULTS.PAGE_ID) {
   /**
-   * Consulta em tempo real se o usuário segue a conta (is_user_follow_business).
-   * Retorna: true (segue), false (não segue), ou null (erro/sem permissão -> fail-open para não perder venda).
+   * Consulta perfil do remetente no Instagram (name, username, is_user_follow_business).
    */
-  if (!senderId || !accessToken) return null;
+  const empty = { name: "", username: "", isFollowing: null };
+  if (!senderId || !accessToken) return empty;
   const apiBase = getApiBase(accessToken, apiVersion);
   const url = `${apiBase}/${encodeURIComponent(senderId)}?fields=name,username,is_user_follow_business`;
 
@@ -466,19 +525,26 @@ async function checkUserFollowsBusiness(senderId, accessToken, apiVersion, pageI
       });
       const rawText = await resp.text();
       if (!resp.ok) {
-        console.warn("Não foi possível checar is_user_follow_business:", resp.status, rawText);
+        console.warn("Não foi possível consultar perfil IG:", resp.status, rawText);
         continue;
       }
       const data = JSON.parse(rawText);
-      console.log("Perfil IG consultado (follow check):", rawText);
-      if (typeof data.is_user_follow_business === "boolean") {
-        return data.is_user_follow_business;
-      }
+      console.log("Perfil IG consultado:", rawText);
+      return {
+        name: String(data.name || "").trim(),
+        username: String(data.username || "").trim(),
+        isFollowing: typeof data.is_user_follow_business === "boolean" ? data.is_user_follow_business : null,
+      };
     } catch (err) {
-      console.warn("Erro ao checar seguidor:", err);
+      console.warn("Erro ao consultar perfil IG:", err);
     }
   }
-  return null;
+  return empty;
+}
+
+async function checkUserFollowsBusiness(senderId, accessToken, apiVersion, pageId = DEFAULTS.PAGE_ID) {
+  const profile = await fetchSenderProfile(senderId, accessToken, apiVersion, pageId);
+  return profile.isFollowing;
 }
 
 function buildNotFollowingMessage(epNumber, botUsername) {
@@ -592,6 +658,55 @@ async function deliverExploreLinks(senderId, igUserId, env) {
   );
 }
 
+async function deliverHowItWorks(senderId, igUserId, env) {
+  const accessToken = (env.INSTAGRAM_ACCESS_TOKEN || "").trim();
+  if (!accessToken || !senderId) return;
+
+  const apiVersion = getCfg(env, "GRAPH_API_VERSION");
+  const vitrineBaseUrl = getCfg(env, "VITRINE_BASE_URL");
+  const pageId = getCfg(env, "PAGE_ID");
+
+  const profile = await fetchSenderProfile(senderId, accessToken, apiVersion, pageId);
+  const fullName = profile.name || profile.username;
+  const msg = buildHowItWorksMessage(fullName, vitrineBaseUrl);
+  const cleanBase = vitrineBaseUrl.replace(/\/+$/, "");
+  const fallback = `${msg.attachment.payload.text}\n\nVitrine Oficial: ${cleanBase}/`;
+
+  await sendInstagramMessage(
+    { id: senderId },
+    msg,
+    accessToken,
+    apiVersion,
+    igUserId,
+    fallback,
+    pageId,
+  );
+}
+
+async function deliverOffersGroup(senderId, igUserId, env) {
+  const accessToken = (env.INSTAGRAM_ACCESS_TOKEN || "").trim();
+  if (!accessToken || !senderId) return;
+
+  const apiVersion = getCfg(env, "GRAPH_API_VERSION");
+  const telegramUrl = getCfg(env, "TELEGRAM_URL");
+  const pageId = getCfg(env, "PAGE_ID");
+
+  const profile = await fetchSenderProfile(senderId, accessToken, apiVersion, pageId);
+  const fullName = profile.name || profile.username;
+  const msg = buildOffersGroupMessage(fullName, telegramUrl);
+  const fallback = `${msg.attachment.payload.text}\n${telegramUrl}`;
+
+  await sendInstagramMessage(
+    { id: senderId },
+    msg,
+    accessToken,
+    apiVersion,
+    igUserId,
+    fallback,
+    pageId,
+  );
+}
+
 async function processDirectMessage(entryId, messagingEvent, env) {
   const senderId = String((messagingEvent.sender && messagingEvent.sender.id) || "").trim();
   const igUserId = String(entryId || getCfg(env, "IG_USER_ID")).trim();
@@ -599,9 +714,17 @@ async function processDirectMessage(entryId, messagingEvent, env) {
   if (!senderId) return;
   if (senderId === igUserId) return;
 
-  // Etapa 2: clique nos botões ("Segui! pode mandar!", "Já segui! Verificar", "Quero!")
+  // Etapa 2: clique nos botões ("Segui! pode mandar!", "Já segui! Verificar", "Quero!" e Menu da DM)
   if (messagingEvent.postback && messagingEvent.postback.payload) {
     const payload = String(messagingEvent.postback.payload);
+    if (payload === MENU_HOW_IT_WORKS_PAYLOAD) {
+      await deliverHowItWorks(senderId, igUserId, env);
+      return;
+    }
+    if (payload === MENU_OFFERS_GROUP_PAYLOAD) {
+      await deliverOffersGroup(senderId, igUserId, env);
+      return;
+    }
     if (payload === "EXPLORE_MORE") {
       await deliverExploreLinks(senderId, igUserId, env);
       return;
@@ -625,8 +748,16 @@ async function processDirectMessage(entryId, messagingEvent, env) {
   const text = String(message.text || "").trim();
   if (!text) return;
 
-  // Fallback se o clique do botão chegar como texto de mensagem
+  // Fallback se o clique do botão ou menu chegar como texto de mensagem
   const normText = normalizeText(text);
+  if (normText.includes("como funciona")) {
+    await deliverHowItWorks(senderId, igUserId, env);
+    return;
+  }
+  if (normText.includes("grupo de ofertas")) {
+    await deliverOffersGroup(senderId, igUserId, env);
+    return;
+  }
   if (normText === "quero!" || normText === "quero") {
     await deliverExploreLinks(senderId, igUserId, env);
     return;
@@ -747,6 +878,106 @@ async function handleSetupRouting(url, env) {
   });
 }
 
+async function handleSetupMenu(url, env) {
+  const tokenParam = (url.searchParams.get("token") || "").trim();
+  const expectedToken = (env.WEBHOOK_VERIFY_TOKEN || "").trim();
+  if (!expectedToken || !timingSafeEqualHex(tokenParam, expectedToken)) {
+    return new Response("Forbidden", { status: 403 });
+  }
+
+  const accessToken = (env.INSTAGRAM_ACCESS_TOKEN || "").trim();
+  if (!accessToken) {
+    return new Response(JSON.stringify({ error: "INSTAGRAM_ACCESS_TOKEN ausente" }), {
+      status: 500,
+      headers: { "Content-Type": "application/json; charset=utf-8" },
+    });
+  }
+
+  const apiVersion = getCfg(env, "GRAPH_API_VERSION");
+  const pageId = getCfg(env, "PAGE_ID");
+  const igUserId = getCfg(env, "IG_USER_ID");
+  const isFacebookToken = accessToken.startsWith("EAA");
+  const apiBase = getApiBase(accessToken, apiVersion);
+
+  const pageToken = isFacebookToken
+    ? (await fetchPageAccessToken(pageId, accessToken, apiVersion)) || accessToken
+    : accessToken;
+  const targetId = isFacebookToken ? pageId : "me";
+
+  const iceBreakersPayload = {
+    platform: "instagram",
+    ice_breakers: [
+      {
+        locale: "default",
+        call_to_actions: MENU_ITEMS.map((item) => ({
+          question: item.title,
+          payload: item.payload,
+        })),
+      },
+    ],
+  };
+
+  const persistentMenuPayload = {
+    platform: "instagram",
+    persistent_menu: [
+      {
+        locale: "default",
+        call_to_actions: MENU_ITEMS.map((item) => ({
+          type: "postback",
+          title: item.title,
+          payload: item.payload,
+        })),
+      },
+    ],
+  };
+
+  const postProfile = async (endpointId, token, body) => {
+    const resp = await fetch(
+      `${apiBase}/${encodeURIComponent(endpointId)}/messenger_profile?platform=instagram`,
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(body),
+      },
+    );
+    return {
+      status: resp.status,
+      body: await resp.json().catch(() => ({})),
+    };
+  };
+
+  let iceRes = await postProfile(targetId, pageToken, iceBreakersPayload);
+  let menuRes = await postProfile(targetId, pageToken, persistentMenuPayload);
+
+  // Fallback para o ID do Instagram caso o endpoint da Página não aceite diretamente
+  if (isFacebookToken && (iceRes.status >= 400 || menuRes.status >= 400)) {
+    const igIce = await postProfile(igUserId, accessToken, iceBreakersPayload);
+    const igMenu = await postProfile(igUserId, accessToken, persistentMenuPayload);
+    if (igIce.status < 400) iceRes = igIce;
+    if (igMenu.status < 400) menuRes = igMenu;
+  }
+
+  return new Response(
+    JSON.stringify(
+      {
+        ok: iceRes.status < 400 || menuRes.status < 400,
+        ice_breakers: iceRes,
+        persistent_menu: menuRes,
+        items: MENU_ITEMS,
+      },
+      null,
+      2,
+    ),
+    {
+      status: 200,
+      headers: { "Content-Type": "application/json; charset=utf-8" },
+    },
+  );
+}
+
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
@@ -762,6 +993,11 @@ export default {
     // Diagnóstico/inscrição da Página no roteamento da Meta (protegido pelo WEBHOOK_VERIFY_TOKEN)
     if (request.method === "GET" && url.pathname === "/setup-routing") {
       return handleSetupRouting(url, env);
+    }
+
+    // Configura o menu da DM ("Mais opções" / Ice Breakers + Persistent Menu) na Meta
+    if (request.method === "GET" && url.pathname === "/setup-menu") {
+      return handleSetupMenu(url, env);
     }
 
     // Handshake de verificação do Webhook da Meta
