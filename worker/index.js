@@ -19,6 +19,7 @@ const DEFAULTS = {
   TRIGGER_KEYWORD: "CORVO",
   BOT_USERNAME: "promo.corvo",
   REPLY_PUBLIC_COMMENT: "true",
+  REQUIRE_FOLLOW: "true",
   GRAPH_API_VERSION: "v22.0",
   TELEGRAM_URL: "https://t.me/promosdocorvo",
   IG_USER_ID: "17841468531352436",
@@ -54,6 +55,10 @@ const WELCOME_SUBTITLE =
   "Mas antes, já está me seguindo? Se sim, clica aqui embaixo que eu te mando o link!";
 
 const WELCOME_BUTTON_LABEL = "Segui! pode mandar!";
+
+const NOT_FOLLOWING_TITLE = "Opa, ainda não te vi no ninho! 👀🐦";
+const NOT_FOLLOWING_SUBTITLE =
+  "Segue o @promo.corvo rapidinho e depois toca em verificar que o link sai na hora!";
 
 const DELIVERY_TITLE = "Aqui está o link! Até o próximo voo! 🐦🖤";
 
@@ -386,13 +391,91 @@ async function processCommentChange(entryId, changeValue, env) {
   }
 }
 
-async function deliverEpisodeBySender(senderId, epNumber, igUserId, env) {
+async function checkUserFollowsBusiness(senderId, accessToken, apiVersion) {
+  /**
+   * Consulta em tempo real se o usuário segue a conta (is_user_follow_business).
+   * Retorna: true (segue), false (não segue), ou null (erro/sem permissão -> fail-open para não perder venda).
+   */
+  if (!senderId || !accessToken) return null;
+  const apiBase = getApiBase(accessToken, apiVersion);
+  const url = `${apiBase}/${encodeURIComponent(senderId)}?fields=is_user_follow_business`;
+  try {
+    const resp = await fetch(url, {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+    if (!resp.ok) {
+      console.warn("Não foi possível checar is_user_follow_business:", resp.status, await resp.text());
+      return null;
+    }
+    const data = await resp.json();
+    if (typeof data.is_user_follow_business === "boolean") {
+      return data.is_user_follow_business;
+    }
+    return null;
+  } catch (err) {
+    console.warn("Erro de rede ao checar seguidor:", err);
+    return null;
+  }
+}
+
+function buildNotFollowingMessage(epNumber, vitrineBaseUrl, botUsername) {
+  const cleanBase = vitrineBaseUrl.replace(/\/+$/, "");
+  const cleanUser = String(botUsername || "promo.corvo").replace(/^@/, "");
+  const payload = epNumber !== null && epNumber > 0 ? `SEND_EP:${epNumber}` : "SEND_EP:0";
+  return {
+    attachment: {
+      type: "template",
+      payload: {
+        template_type: "generic",
+        elements: [
+          {
+            title: NOT_FOLLOWING_TITLE,
+            subtitle: NOT_FOLLOWING_SUBTITLE,
+            image_url: `${cleanBase}/assets/logo.png`,
+            buttons: [
+              {
+                type: "web_url",
+                title: `Seguir @${cleanUser}`,
+                url: `https://www.instagram.com/${cleanUser}/`,
+              },
+              {
+                type: "postback",
+                title: "Já segui! Verificar",
+                payload,
+              },
+            ],
+          },
+        ],
+      },
+    },
+  };
+}
+
+async function deliverEpisodeBySender(senderId, epNumber, igUserId, env, verifyFollow = false) {
   const accessToken = (env.INSTAGRAM_ACCESS_TOKEN || "").trim();
   if (!accessToken || !senderId) return;
 
   const apiVersion = getCfg(env, "GRAPH_API_VERSION");
   const vitrineBaseUrl = getCfg(env, "VITRINE_BASE_URL");
   const telegramUrl = getCfg(env, "TELEGRAM_URL");
+  const botUsername = getCfg(env, "BOT_USERNAME");
+
+  if (verifyFollow && getCfg(env, "REQUIRE_FOLLOW").toLowerCase() === "true") {
+    const isFollowing = await checkUserFollowsBusiness(senderId, accessToken, apiVersion);
+    if (isFollowing === false) {
+      const notFollowingMsg = buildNotFollowingMessage(epNumber, vitrineBaseUrl, botUsername);
+      const fallback = `${NOT_FOLLOWING_TITLE}\n\n${NOT_FOLLOWING_SUBTITLE}\nhttps://www.instagram.com/${botUsername}/`;
+      await sendInstagramMessage(
+        { id: senderId },
+        notFollowingMsg,
+        accessToken,
+        apiVersion,
+        igUserId,
+        fallback,
+      );
+      return;
+    }
+  }
 
   let matchedItem = null;
   if (epNumber !== null && epNumber > 0) {
@@ -417,12 +500,18 @@ async function processDirectMessage(entryId, messagingEvent, env) {
   const igUserId = String(entryId || getCfg(env, "IG_USER_ID")).trim();
   if (!senderId) return;
 
-  // Etapa 2: clique no botão "Segui! pode mandar!" (messaging_postbacks)
+  // Etapa 2: clique no botão "Segui! pode mandar!" / "Já segui! Verificar"
   if (messagingEvent.postback && messagingEvent.postback.payload) {
     const payload = String(messagingEvent.postback.payload);
     if (payload.startsWith("SEND_EP:")) {
       const epNum = parseInt(payload.slice("SEND_EP:".length), 10);
-      await deliverEpisodeBySender(senderId, Number.isNaN(epNum) ? null : epNum, igUserId, env);
+      await deliverEpisodeBySender(
+        senderId,
+        Number.isNaN(epNum) ? null : epNum,
+        igUserId,
+        env,
+        true,
+      );
     }
     return;
   }
