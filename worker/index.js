@@ -20,6 +20,9 @@ const DEFAULTS = {
   BOT_USERNAME: "promo.corvo",
   REPLY_PUBLIC_COMMENT: "true",
   REQUIRE_FOLLOW: "true",
+  STORY_REPLY_ENABLED: "true",
+  STORY_FOLLOWUP_ENABLED: "true",
+  STORY_FOLLOWUP_DELAY_MS: "20000",
   GRAPH_API_VERSION: "v22.0",
   TELEGRAM_URL: "https://t.me/promosdocorvo",
   IG_USER_ID: "17841468531352436",
@@ -313,6 +316,37 @@ function buildOffersGroupMessage(fullName, telegramUrl) {
       },
     },
   };
+}
+
+function buildStoryReplyMessage(vitrineBaseUrl, epNumber = null) {
+  const cleanBase = vitrineBaseUrl.replace(/\/+$/, "");
+  const targetUrl = epNumber && epNumber > 0 ? `${cleanBase}/?ep=${epNumber}` : `${cleanBase}/`;
+  return {
+    attachment: {
+      type: "template",
+      payload: {
+        template_type: "button",
+        text:
+          "Pousei na sua DM! 🐦\n\n" +
+          "Aqui está o acesso direto ao ninho do Corvo. É só tocar no botão abaixo e procurar pelo número do episódio que você viu nos Stories (#01, #02, #03...):",
+        buttons: [
+          {
+            type: "web_url",
+            title: "Abrir",
+            url: targetUrl,
+          },
+        ],
+      },
+    },
+  };
+}
+
+const STORY_FOLLOWUP_TEXT =
+  "Passando rápido só para confirmar se o link abriu certinho aí para você. 🖤\n\n" +
+  "Se não encontrar o item pelo número ou precisar de ajuda, é só responder aqui que eu te envio direto!";
+
+function sleepMs(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 function buildFallbackText(item, vitrineBaseUrl, telegramUrl) {
@@ -707,6 +741,49 @@ async function deliverOffersGroup(senderId, igUserId, env) {
   );
 }
 
+async function deliverStoryReply(senderId, igUserId, replyText, env) {
+  const accessToken = (env.INSTAGRAM_ACCESS_TOKEN || "").trim();
+  if (!accessToken || !senderId) return;
+  if (getCfg(env, "STORY_REPLY_ENABLED").toLowerCase() !== "true") return;
+
+  const apiVersion = getCfg(env, "GRAPH_API_VERSION");
+  const vitrineBaseUrl = getCfg(env, "VITRINE_BASE_URL");
+  const pageId = getCfg(env, "PAGE_ID");
+  const cleanBase = vitrineBaseUrl.replace(/\/+$/, "");
+  const epNumber = extractEpisodeNumber(replyText);
+
+  const storyMsg = buildStoryReplyMessage(vitrineBaseUrl, epNumber);
+  const targetUrl = epNumber && epNumber > 0 ? `${cleanBase}/?ep=${epNumber}` : `${cleanBase}/`;
+  const fallback = `${storyMsg.attachment.payload.text}\n\n${targetUrl}`;
+
+  const sent = await sendInstagramMessage(
+    { id: senderId },
+    storyMsg,
+    accessToken,
+    apiVersion,
+    igUserId,
+    fallback,
+    pageId,
+  );
+
+  if (sent && getCfg(env, "STORY_FOLLOWUP_ENABLED").toLowerCase() === "true") {
+    const rawDelay = parseInt(getCfg(env, "STORY_FOLLOWUP_DELAY_MS"), 10);
+    const delayMs = Number.isNaN(rawDelay) ? 20000 : Math.max(0, Math.min(25000, rawDelay));
+    if (delayMs > 0) {
+      await sleepMs(delayMs);
+    }
+    await sendInstagramMessage(
+      { id: senderId },
+      { text: STORY_FOLLOWUP_TEXT },
+      accessToken,
+      apiVersion,
+      igUserId,
+      "",
+      pageId,
+    );
+  }
+}
+
 async function processDirectMessage(entryId, messagingEvent, env) {
   const senderId = String((messagingEvent.sender && messagingEvent.sender.id) || "").trim();
   const igUserId = String(entryId || getCfg(env, "IG_USER_ID")).trim();
@@ -752,6 +829,17 @@ async function processDirectMessage(entryId, messagingEvent, env) {
 
   const message = messagingEvent.message;
   if (!message || message.is_echo) return;
+
+  // Resposta ou reação em qualquer Story (envia o acesso à vitrine + acompanhamento)
+  if (message.reply_to && message.reply_to.story) {
+    console.log("Resposta/reação em Story recebida:", {
+      senderId,
+      storyId: message.reply_to.story.id || "",
+      text: String(message.text || "").slice(0, 120),
+    });
+    await deliverStoryReply(senderId, igUserId, String(message.text || ""), env);
+    return;
+  }
 
   const text = String(message.text || "").trim();
   if (!text) return;
