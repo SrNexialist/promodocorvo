@@ -35,7 +35,7 @@ Substitui o ManyChat Pro lendo automaticamente o número do episódio (`EP. 05` 
    * Em **Configurar webhooks**:
      * **URL de retorno de chamada:** `https://promos-corvo-webhook.SEU-SUBDOMINIO.workers.dev/webhook`
      * **Verificar token:** a mesma senha que você colocou em `WEBHOOK_VERIFY_TOKEN`.
-     * Clique em **Verificar e salvar** e assine os campos **`comments`** e **`messages`**.
+     * Clique em **Verificar e salvar** e assine os campos **`comments`**, **`messages`** e **`messaging_postbacks`**.
 
 ---
 

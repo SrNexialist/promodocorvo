@@ -23,6 +23,29 @@ const DEFAULTS = {
   TELEGRAM_URL: "https://t.me/promosdocorvo",
 };
 
+// Variações sorteadas automaticamente nas respostas públicas aos comentários
+const PUBLIC_COMMENT_REPLIES = [
+  "Olá, pousei na sua DM! — ass: Corvo",
+  "Pousei direto na sua DM com o acesso. — ass: Corvo",
+  "Pousei na sua DM antes que o estoque acabe! — ass: Corvo",
+];
+
+// Variações opcionais para o texto da 1ª DM de boas-vindas (antes do botão)
+const WELCOME_TITLES = [
+  "Olá! O corvo pousou por aqui. 🧐🐦",
+];
+
+const WELCOME_SUBTITLE =
+  "Mas antes, já está me seguindo? Se sim, clica aqui embaixo que eu te mando o link!";
+
+const WELCOME_BUTTON_LABEL = "Segui! pode mandar!";
+
+const DELIVERY_TITLE = "Aqui está o link! Até o próximo voo! 🐦🖤";
+
+function pickRandom(list) {
+  return list[Math.floor(Math.random() * list.length)];
+}
+
 function getCfg(env, key) {
   const val = env && env[key];
   return val !== undefined && String(val).trim() !== "" ? String(val).trim() : DEFAULTS[key];
@@ -120,25 +143,118 @@ async function fetchVitrineItems(vitrineBaseUrl) {
   return Array.isArray(data.items) ? data.items : [];
 }
 
-function buildReplyMessage(item, vitrineBaseUrl, telegramUrl) {
+function buildWelcomeMessage(epNumber, vitrineBaseUrl) {
+  const cleanBase = vitrineBaseUrl.replace(/\/+$/, "");
+  const payload = epNumber !== null ? `SEND_EP:${epNumber}` : "SEND_EP:0";
+  return {
+    attachment: {
+      type: "template",
+      payload: {
+        template_type: "generic",
+        elements: [
+          {
+            title: pickRandom(WELCOME_TITLES),
+            subtitle: WELCOME_SUBTITLE,
+            image_url: `${cleanBase}/assets/logo.png`,
+            buttons: [
+              {
+                type: "postback",
+                title: WELCOME_BUTTON_LABEL,
+                payload,
+              },
+            ],
+          },
+        ],
+      },
+    },
+  };
+}
+
+function buildDeliveryMessage(item, vitrineBaseUrl, telegramUrl) {
+  const cleanBase = vitrineBaseUrl.replace(/\/+$/, "");
+  if (item && item.url) {
+    const epNum = Number(item.ep);
+    const subtitleParts = [item.title];
+    if (item.price) subtitleParts.push(item.price);
+    const element = {
+      title: DELIVERY_TITLE,
+      subtitle: subtitleParts.join(" • ").slice(0, 80),
+      buttons: [
+        {
+          type: "web_url",
+          title: `Produto | EP.${epNum}`,
+          url: item.url,
+        },
+        {
+          type: "web_url",
+          title: "Ver vitrine do Corvo",
+          url: `${cleanBase}/?ep=${epNum}`,
+        },
+        {
+          type: "web_url",
+          title: "Ofertas no Telegram",
+          url: telegramUrl,
+        },
+      ],
+    };
+    if (item.cover) {
+      element.image_url = `${cleanBase}/${String(item.cover).replace(/^\/+/, "")}`;
+    }
+    return {
+      attachment: {
+        type: "template",
+        payload: {
+          template_type: "generic",
+          elements: [element],
+        },
+      },
+    };
+  }
+
+  return {
+    attachment: {
+      type: "template",
+      payload: {
+        template_type: "generic",
+        elements: [
+          {
+            title: DELIVERY_TITLE,
+            subtitle: "Acesse todos os achados garimpados na vitrine do Corvo.",
+            image_url: `${cleanBase}/assets/logo.png`,
+            buttons: [
+              {
+                type: "web_url",
+                title: "Abrir Vitrine do Corvo",
+                url: `${cleanBase}/`,
+              },
+              {
+                type: "web_url",
+                title: "Ofertas no Telegram",
+                url: telegramUrl,
+              },
+            ],
+          },
+        ],
+      },
+    },
+  };
+}
+
+function buildFallbackText(item, vitrineBaseUrl, telegramUrl) {
   const cleanBase = vitrineBaseUrl.replace(/\/+$/, "");
   if (item && item.url) {
     const code = item.code || `#${String(item.ep).padStart(2, "0")}`;
-    const priceLine = item.price ? `\n💰 ${item.price}` : "";
     return (
-      `🐦 Achado ${code} — ${item.title}${priceLine}\n\n` +
-      `✅ Link direto da oferta:\n${item.url}\n\n` +
-      `🖤 Ver na vitrine do Corvo:\n${cleanBase}/?ep=${item.ep}\n\n` +
-      `🔥 Ofertas diárias no Telegram:\n${telegramUrl}`
+      `${DELIVERY_TITLE}\n\n` +
+      `Produto | EP.${item.ep} (${code}):\n${item.url}\n\n` +
+      `Vitrine: ${cleanBase}/?ep=${item.ep}\n` +
+      `Telegram: ${telegramUrl}`
     );
   }
-  return (
-    `🐦 Pousei o link da vitrine completa do Corvo para você:\n${cleanBase}/\n\n` +
-    `🔥 Mais achados no Telegram:\n${telegramUrl}`
-  );
+  return `${DELIVERY_TITLE}\n\nVitrine do Corvo: ${cleanBase}/\nTelegram: ${telegramUrl}`;
 }
 
-async function sendInstagramDM(recipient, text, accessToken, apiVersion) {
+async function sendInstagramMessage(recipient, messageBody, accessToken, apiVersion, fallbackText = "") {
   const url = `https://graph.instagram.com/${apiVersion}/me/messages`;
   const resp = await fetch(url, {
     method: "POST",
@@ -148,11 +264,27 @@ async function sendInstagramDM(recipient, text, accessToken, apiVersion) {
     },
     body: JSON.stringify({
       recipient,
-      message: { text },
+      message: messageBody,
     }),
   });
-  if (!resp.ok) {
-    console.error("Erro ao enviar DM no Instagram:", resp.status, await resp.text());
+  if (resp.ok) return true;
+
+  console.warn("Falha ao enviar template no Instagram:", resp.status, await resp.text());
+  if (!fallbackText) return false;
+
+  const fallbackResp = await fetch(url, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      recipient,
+      message: { text: fallbackText },
+    }),
+  });
+  if (!fallbackResp.ok) {
+    console.error("Erro no fallback de texto no Instagram:", fallbackResp.status, await fallbackResp.text());
     return false;
   }
   return true;
@@ -204,47 +336,72 @@ async function processCommentChange(entryId, changeValue, env) {
     epNumber = extractEpisodeNumber(caption);
   }
 
-  let matchedItem = null;
+  // Etapa 1: envia DM de boas-vindas com o botão "Segui! pode mandar!" carregando o EP
+  let fallbackItem = null;
   if (epNumber !== null) {
     const items = await fetchVitrineItems(vitrineBaseUrl);
-    matchedItem = items.find((item) => Number(item.ep) === epNumber) || null;
+    fallbackItem = items.find((item) => Number(item.ep) === epNumber) || null;
   }
 
-  const dmText = buildReplyMessage(matchedItem, vitrineBaseUrl, telegramUrl);
-  const sent = await sendInstagramDM({ comment_id: commentId }, dmText, accessToken, apiVersion);
+  const welcomeMsg = buildWelcomeMessage(epNumber, vitrineBaseUrl);
+  const fallbackText = buildFallbackText(fallbackItem, vitrineBaseUrl, telegramUrl);
+  const sent = await sendInstagramMessage(
+    { comment_id: commentId },
+    welcomeMsg,
+    accessToken,
+    apiVersion,
+    fallbackText,
+  );
 
   if (sent && getCfg(env, "REPLY_PUBLIC_COMMENT").toLowerCase() === "true") {
-    await replyPublicComment(commentId, "Pousei o link na sua DM! 🐦🖤", accessToken, apiVersion);
+    await replyPublicComment(commentId, pickRandom(PUBLIC_COMMENT_REPLIES), accessToken, apiVersion);
   }
 }
 
-async function processDirectMessage(messagingEvent, env) {
+async function deliverEpisodeBySender(senderId, epNumber, env) {
   const accessToken = (env.INSTAGRAM_ACCESS_TOKEN || "").trim();
-  if (!accessToken) return;
-
-  const message = messagingEvent.message;
-  if (!message || message.is_echo) return;
-
-  const senderId = String((messagingEvent.sender && messagingEvent.sender.id) || "").trim();
-  const text = String(message.text || "").trim();
-  if (!senderId || !text) return;
-
-  const keyword = getCfg(env, "TRIGGER_KEYWORD");
-  if (!matchesTrigger(text, keyword)) return;
+  if (!accessToken || !senderId) return;
 
   const apiVersion = getCfg(env, "GRAPH_API_VERSION");
   const vitrineBaseUrl = getCfg(env, "VITRINE_BASE_URL");
   const telegramUrl = getCfg(env, "TELEGRAM_URL");
 
-  const epNumber = extractEpisodeNumber(text);
   let matchedItem = null;
-  if (epNumber !== null) {
+  if (epNumber !== null && epNumber > 0) {
     const items = await fetchVitrineItems(vitrineBaseUrl);
     matchedItem = items.find((item) => Number(item.ep) === epNumber) || null;
   }
 
-  const dmText = buildReplyMessage(matchedItem, vitrineBaseUrl, telegramUrl);
-  await sendInstagramDM({ id: senderId }, dmText, accessToken, apiVersion);
+  const deliveryMsg = buildDeliveryMessage(matchedItem, vitrineBaseUrl, telegramUrl);
+  const fallbackText = buildFallbackText(matchedItem, vitrineBaseUrl, telegramUrl);
+  await sendInstagramMessage({ id: senderId }, deliveryMsg, accessToken, apiVersion, fallbackText);
+}
+
+async function processDirectMessage(messagingEvent, env) {
+  const senderId = String((messagingEvent.sender && messagingEvent.sender.id) || "").trim();
+  if (!senderId) return;
+
+  // Etapa 2: clique no botão "Segui! pode mandar!" (messaging_postbacks)
+  if (messagingEvent.postback && messagingEvent.postback.payload) {
+    const payload = String(messagingEvent.postback.payload);
+    if (payload.startsWith("SEND_EP:")) {
+      const epNum = parseInt(payload.slice("SEND_EP:".length), 10);
+      await deliverEpisodeBySender(senderId, Number.isNaN(epNum) ? null : epNum, env);
+    }
+    return;
+  }
+
+  const message = messagingEvent.message;
+  if (!message || message.is_echo) return;
+
+  const text = String(message.text || "").trim();
+  if (!text) return;
+
+  const keyword = getCfg(env, "TRIGGER_KEYWORD");
+  if (!matchesTrigger(text, keyword)) return;
+
+  const epNumber = extractEpisodeNumber(text);
+  await deliverEpisodeBySender(senderId, epNumber, env);
 }
 
 async function handleWebhookPayload(payload, env) {
@@ -263,7 +420,7 @@ async function handleWebhookPayload(payload, env) {
     }
     if (Array.isArray(entry.messaging)) {
       for (const event of entry.messaging) {
-        if (event && event.message) {
+        if (event && (event.message || event.postback)) {
           tasks.push(processDirectMessage(event, env));
         }
       }
