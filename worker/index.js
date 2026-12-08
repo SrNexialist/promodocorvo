@@ -715,17 +715,18 @@ async function processDirectMessage(entryId, messagingEvent, env) {
   if (senderId === igUserId) return;
 
   // Etapa 2: clique nos botões ("Segui! pode mandar!", "Já segui! Verificar", "Quero!" e Menu da DM)
-  if (messagingEvent.postback && messagingEvent.postback.payload) {
-    const payload = String(messagingEvent.postback.payload);
-    if (payload === MENU_HOW_IT_WORKS_PAYLOAD) {
+  if (messagingEvent.postback) {
+    const payload = String(messagingEvent.postback.payload || "");
+    const normTitle = normalizeText(messagingEvent.postback.title || "");
+    if (payload === MENU_HOW_IT_WORKS_PAYLOAD || normTitle.includes("como funciona")) {
       await deliverHowItWorks(senderId, igUserId, env);
       return;
     }
-    if (payload === MENU_OFFERS_GROUP_PAYLOAD) {
+    if (payload === MENU_OFFERS_GROUP_PAYLOAD || normTitle.includes("grupo de ofertas")) {
       await deliverOffersGroup(senderId, igUserId, env);
       return;
     }
-    if (payload === "EXPLORE_MORE") {
+    if (payload === "EXPLORE_MORE" || normTitle === "quero!" || normTitle === "quero") {
       await deliverExploreLinks(senderId, igUserId, env);
       return;
     }
@@ -738,6 +739,13 @@ async function processDirectMessage(entryId, messagingEvent, env) {
         env,
         true,
       );
+      return;
+    }
+    if (
+      normTitle === normalizeText(WELCOME_BUTTON_LABEL) ||
+      normTitle === normalizeText(VERIFY_BUTTON_LABEL)
+    ) {
+      await deliverEpisodeBySender(senderId, null, igUserId, env, true);
     }
     return;
   }
@@ -931,17 +939,20 @@ async function handleSetupMenu(url, env) {
     ],
   };
 
-  const postProfile = async (endpointId, token, body) => {
-    const resp = await fetch(
-      `${apiBase}/${encodeURIComponent(endpointId)}/messenger_profile?platform=instagram`,
-      {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${token}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify(body),
+  const callProfile = async (method, endpointId, token, body = null, query = "platform=instagram") => {
+    const init = {
+      method,
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
       },
+    };
+    if (body !== null) {
+      init.body = JSON.stringify(body);
+    }
+    const resp = await fetch(
+      `${apiBase}/${encodeURIComponent(endpointId)}/messenger_profile?${query}`,
+      init,
     );
     return {
       status: resp.status,
@@ -949,23 +960,42 @@ async function handleSetupMenu(url, env) {
     };
   };
 
-  let iceRes = await postProfile(targetId, pageToken, iceBreakersPayload);
-  let menuRes = await postProfile(targetId, pageToken, persistentMenuPayload);
+  // Limpa menu/quebra-gelos antigos (ex.: sobras do ManyChat) antes de gravar os 2 novos
+  const clearRes = await callProfile("DELETE", targetId, pageToken, {
+    platform: "instagram",
+    fields: ["ice_breakers", "persistent_menu"],
+  });
 
-  // Fallback para o ID do Instagram caso o endpoint da Página não aceite diretamente
-  if (isFacebookToken && (iceRes.status >= 400 || menuRes.status >= 400)) {
-    const igIce = await postProfile(igUserId, accessToken, iceBreakersPayload);
-    const igMenu = await postProfile(igUserId, accessToken, persistentMenuPayload);
-    if (igIce.status < 400) iceRes = igIce;
-    if (igMenu.status < 400) menuRes = igMenu;
+  let iceRes = await callProfile("POST", targetId, pageToken, iceBreakersPayload);
+  let menuRes = await callProfile("POST", targetId, pageToken, persistentMenuPayload);
+
+  // Também tenta atualizar direto no nó do IG se o token for EAA
+  let igSync = null;
+  if (isFacebookToken) {
+    const igIce = await callProfile("POST", igUserId, accessToken, iceBreakersPayload);
+    const igMenu = await callProfile("POST", igUserId, accessToken, persistentMenuPayload);
+    igSync = { ice_breakers: igIce, persistent_menu: igMenu };
+    if (iceRes.status >= 400 && igIce.status < 400) iceRes = igIce;
+    if (menuRes.status >= 400 && igMenu.status < 400) menuRes = igMenu;
   }
+
+  const currentProfile = await callProfile(
+    "GET",
+    targetId,
+    pageToken,
+    null,
+    "fields=ice_breakers,persistent_menu&platform=instagram",
+  );
 
   return new Response(
     JSON.stringify(
       {
         ok: iceRes.status < 400 || menuRes.status < 400,
+        cleared_old: clearRes,
         ice_breakers: iceRes,
         persistent_menu: menuRes,
+        ig_node_sync: igSync,
+        current_profile: currentProfile,
         items: MENU_ITEMS,
       },
       null,
