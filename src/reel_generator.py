@@ -235,12 +235,12 @@ def _build_cta_content_layer(
 ) -> Image.Image:
     """Pré-renderiza os elementos internos do card (logo, texto e selo #EP)."""
     layer = Image.new("RGBA", (canvas_w, canvas_h), (0, 0, 0, 0))
-    badge_font = _load_font(36, bold=True)
+    badge_font = _load_font(33, bold=True)
     measure = ImageDraw.Draw(layer)
     tb = measure.textbbox((0, 0), episode_code, font=badge_font)
-    bw = (tb[2] - tb[0]) + 46
-    bh = 68
-    bx = pad_x + pill_w - bw - 26
+    bw = (tb[2] - tb[0]) + 42
+    bh = 62
+    bx = pad_x + pill_w - bw - 24
     by = pad_y + (pill_h - bh) // 2
 
     # Brilho âmbar sutil atrás do selo #EP
@@ -248,7 +248,7 @@ def _build_cta_content_layer(
     glow_draw = ImageDraw.Draw(glow)
     glow_draw.rounded_rectangle(
         (bx - 10, by - 10, bx + bw + 10, by + bh + 10),
-        radius=26,
+        radius=24,
         fill=(*THEME["ember"], 115),
     )
     layer = Image.alpha_composite(layer, glow.filter(ImageFilter.GaussianBlur(14)))
@@ -256,33 +256,33 @@ def _build_cta_content_layer(
 
     # Faixa de acento lateral em brasa
     draw.rounded_rectangle(
-        (pad_x + 14, pad_y + 34, pad_x + 21, pad_y + pill_h - 34),
+        (pad_x + 14, pad_y + 30, pad_x + 20, pad_y + pill_h - 30),
         radius=4,
         fill=(*THEME["ember"], 245),
     )
 
-    logo = _make_circular_logo(94)
-    text_left = pad_x + 42
+    logo = _make_circular_logo(86)
+    text_left = pad_x + 38
     if logo is not None:
-        layer.alpha_composite(logo, (pad_x + 32, pad_y + (pill_h - 94) // 2))
-        text_left = pad_x + 144
+        layer.alpha_composite(logo, (pad_x + 28, pad_y + (pill_h - 86) // 2))
+        text_left = pad_x + 132
 
-    font_main = _load_font(38, bold=True)
-    font_sub = _load_font(27, bold=False)
+    font_main = _load_font(34, bold=True)
+    font_sub = _load_font(24, bold=False)
     cta_line = f'Comente "{keyword.upper()}" para o link'
     sub_line = f"Ou busque {episode_code} no link da bio  •  @promo.corvo"
 
-    draw.text((text_left, pad_y + 28), cta_line, font=font_main, fill=(*THEME["parchment"], 255))
-    draw.text((text_left, pad_y + 82), sub_line, font=font_sub, fill=(*THEME["muted"], 255))
+    draw.text((text_left, pad_y + 26), cta_line, font=font_main, fill=(*THEME["parchment"], 255))
+    draw.text((text_left, pad_y + 76), sub_line, font=font_sub, fill=(*THEME["muted"], 255))
 
     draw.rounded_rectangle(
         (bx, by, bx + bw, by + bh),
-        radius=20,
+        radius=18,
         fill=(*THEME["ember"], 255),
         outline=(255, 196, 156, 175),
         width=2,
     )
-    draw.text((bx + 23, by + 13), episode_code, font=badge_font, fill=(255, 250, 245, 255))
+    draw.text((bx + 21, by + 11), episode_code, font=badge_font, fill=(255, 250, 245, 255))
     return layer
 
 
@@ -295,10 +295,10 @@ def render_cta_animation_frames(
 ) -> int:
     """Gera sequência PNG RGBA suave: expande do centro -> estabiliza com sheen -> recolhe."""
     frames_dir.mkdir(parents=True, exist_ok=True)
-    canvas_w, canvas_h = 980, 236
-    pad_x, pad_y = 40, 42
-    full_w, pill_h = 900, 148
-    min_w = 160
+    canvas_w, canvas_h = 920, 216
+    pad_x, pad_y = 40, 36
+    full_w, pill_h = 840, 136
+    min_w = 150
     center_x = canvas_w // 2
 
     total_frames = max(18, int(round(duration * fps)))
@@ -414,13 +414,13 @@ def render_cta_animation_frames(
     return total_frames
 
 
-def render_bottom_scrim_png(output_path: Path, width: int = 1080, height: int = 560) -> Path:
-    """Cria gradiente escuro suave para melhorar contraste do card no rodapé."""
+def render_top_scrim_png(output_path: Path, width: int = 1080, height: int = 560) -> Path:
+    """Cria gradiente escuro suave no topo para contraste do card na área segura superior."""
     scrim = Image.new("RGBA", (width, height), (0, 0, 0, 0))
     draw = ImageDraw.Draw(scrim)
     for y in range(height):
-        ratio = y / max(1, height - 1)
-        alpha = int(175 * (ratio ** 1.6))
+        ratio = 1.0 - (y / max(1, height - 1))
+        alpha = int(140 * (ratio ** 1.6))
         draw.line([(0, y), (width, y)], fill=(*THEME["bg_dark"], alpha))
     output_path.parent.mkdir(parents=True, exist_ok=True)
     scrim.save(output_path, "PNG")
@@ -609,8 +609,10 @@ def render_reel_video(
             duration=cta_duration,
             fps=30,
         )
-        scrim_png = render_bottom_scrim_png(tmp / "scrim.png")
+        scrim_png = render_top_scrim_png(tmp / "scrim.png")
         card_pattern = str(frames_dir / "cta_%04d.png")
+        # Topo seguro dos Reels (abaixo do header 211px e acima do produto e ícones laterais)
+        card_y = 225
 
         cmd: list[str] = [ffmpeg_exe, "-y", "-i", str(input_video)]
         if max_duration > 0 and meta.duration > max_duration:
@@ -625,8 +627,8 @@ def render_reel_video(
                 f"crop=1080:1920,setsar=1,fps=30{enhance_chain}[base];"
                 f"[1:v]format=rgba,fade=t=in:st={cta_start:.2f}:d={scrim_fade_in:.2f}:alpha=1{scrim_fade_out_filter}[scrim];"
                 f"[2:v]format=rgba[card];"
-                f"[base][scrim]overlay=0:H-h:enable='between(t,{cta_start:.2f},{cta_end:.2f})':shortest=1[with_scrim];"
-                f"[with_scrim][card]overlay=x=(W-w)/2:y=1485:enable='between(t,{cta_start:.2f},{cta_end:.2f})':eof_action=pass[v]"
+                f"[base][scrim]overlay=0:0:enable='between(t,{cta_start:.2f},{cta_end:.2f})':shortest=1[with_scrim];"
+                f"[with_scrim][card]overlay=x=(W-w)/2:y={card_y}:enable='between(t,{cta_start:.2f},{cta_end:.2f})':eof_action=pass[v]"
             )
         else:
             # Vídeo quadrado/horizontal -> fundo vitoriano da marca + produto nítido
@@ -638,11 +640,11 @@ def render_reel_video(
                 f"[0:v]scale=1020:1360:force_original_aspect_ratio=decrease:flags=lanczos,"
                 f"setsar=1,fps=30{enhance_chain}[fg];"
                 "[1:v]scale=1080:1920:flags=lanczos,setsar=1[bg];"
-                "[bg][fg]overlay=(W-w)/2:(H-h)/2-70:shortest=1[comp];"
+                "[bg][fg]overlay=(W-w)/2:(H-h)/2+40:shortest=1[comp];"
                 f"[2:v]format=rgba,fade=t=in:st={cta_start:.2f}:d={scrim_fade_in:.2f}:alpha=1{scrim_fade_out_filter}[scrim];"
                 f"[3:v]format=rgba[card];"
-                f"[comp][scrim]overlay=0:H-h:enable='between(t,{cta_start:.2f},{cta_end:.2f})':shortest=1[with_scrim];"
-                f"[with_scrim][card]overlay=x=(W-w)/2:y=1485:enable='between(t,{cta_start:.2f},{cta_end:.2f})':eof_action=pass[v]"
+                f"[comp][scrim]overlay=0:0:enable='between(t,{cta_start:.2f},{cta_end:.2f})':shortest=1[with_scrim];"
+                f"[with_scrim][card]overlay=x=(W-w)/2:y={card_y}:enable='between(t,{cta_start:.2f},{cta_end:.2f})':eof_action=pass[v]"
             )
 
         cmd.extend(["-filter_complex", filter_complex, "-map", "[v]"])
