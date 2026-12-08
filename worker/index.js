@@ -41,9 +41,9 @@ function getMessageTargetId(accessToken, igUserId) {
 
 // Variações sorteadas automaticamente nas respostas públicas aos comentários ({user} = @ da pessoa)
 const PUBLIC_COMMENT_REPLIES = [
-  "Olá, {user}! Pousei na sua DM! — ass: Corvo",
-  "Pousei direto na sua DM com o acesso, {user}. — ass: Corvo",
-  "Pousei na sua DM antes que o estoque acabe, {user}! — ass: Corvo",
+  "Olá, Sr(a). {user}! Pousei na sua DM! — ass: Corvo",
+  "Pousei direto na sua DM com o acesso, Sr(a). {user}. — ass: Corvo",
+  "Pousei na sua DM antes que o estoque acabe, Sr(a). {user}! — ass: Corvo",
 ];
 
 function formatPublicReply(rawUsername) {
@@ -53,19 +53,8 @@ function formatPublicReply(rawUsername) {
   return template.replace(/\{user\}/g, mention);
 }
 
-// Variações opcionais para o texto da 1ª DM de boas-vindas (antes do botão)
-const WELCOME_TITLES = [
-  "Olá! O corvo pousou por aqui. 🧐🐦",
-];
-
-const WELCOME_SUBTITLE =
-  "Mas antes, já está me seguindo? Se sim, clica aqui embaixo que eu te mando o link!";
-
 const WELCOME_BUTTON_LABEL = "Segui! pode mandar!";
-
-const NOT_FOLLOWING_TITLE = "Opa, ainda não te vi no ninho! 👀🐦";
-const NOT_FOLLOWING_SUBTITLE =
-  "Segue o @promo.corvo rapidinho e depois toca em verificar que o link sai na hora!";
+const VERIFY_BUTTON_LABEL = "Já segui! Verificar";
 
 const DELIVERY_TITLE = "Aqui está o link! Até o próximo voo! 🐦🖤";
 
@@ -171,26 +160,23 @@ async function fetchVitrineItems(vitrineBaseUrl) {
   return Array.isArray(data.items) ? data.items : [];
 }
 
-function buildWelcomeMessage(epNumber, vitrineBaseUrl) {
-  const cleanBase = vitrineBaseUrl.replace(/\/+$/, "");
+function buildWelcomeMessage(epNumber, rawUsername) {
   const payload = epNumber !== null ? `SEND_EP:${epNumber}` : "SEND_EP:0";
+  const cleanUser = String(rawUsername || "").trim().replace(/^@+/, "");
+  const greeting = cleanUser ? `Olá, Sr(a). ${cleanUser}!` : "Olá, Sr(a).!";
   return {
     attachment: {
       type: "template",
       payload: {
-        template_type: "generic",
-        elements: [
+        template_type: "button",
+        text:
+          `${greeting} O corvo pousou por aqui. 🧐🐦\n\n` +
+          "Mas antes, já está me seguindo? Se sim, clica aqui embaixo que eu te mando o link!",
+        buttons: [
           {
-            title: pickRandom(WELCOME_TITLES),
-            subtitle: WELCOME_SUBTITLE,
-            image_url: `${cleanBase}/assets/logo.png`,
-            buttons: [
-              {
-                type: "postback",
-                title: WELCOME_BUTTON_LABEL,
-                payload,
-              },
-            ],
+            type: "postback",
+            title: WELCOME_BUTTON_LABEL,
+            payload,
           },
         ],
       },
@@ -202,38 +188,30 @@ function buildDeliveryMessage(item, vitrineBaseUrl, telegramUrl) {
   const cleanBase = vitrineBaseUrl.replace(/\/+$/, "");
   if (item && item.url) {
     const epNum = Number(item.ep);
-    const subtitleParts = [item.title];
-    if (item.price) subtitleParts.push(item.price);
-    const element = {
-      title: DELIVERY_TITLE,
-      subtitle: subtitleParts.join(" • ").slice(0, 80),
-      buttons: [
-        {
-          type: "web_url",
-          title: `Produto | EP.${epNum}`,
-          url: item.url,
-        },
-        {
-          type: "web_url",
-          title: "Ver vitrine do Corvo",
-          url: `${cleanBase}/?ep=${epNum}`,
-        },
-        {
-          type: "web_url",
-          title: "Ofertas no Telegram",
-          url: telegramUrl,
-        },
-      ],
-    };
-    if (item.cover) {
-      element.image_url = `${cleanBase}/${String(item.cover).replace(/^\/+/, "")}`;
-    }
+    const priceLine = item.price ? `\n💰 ${item.price}` : "";
     return {
       attachment: {
         type: "template",
         payload: {
-          template_type: "generic",
-          elements: [element],
+          template_type: "button",
+          text: `${DELIVERY_TITLE}\n\n${item.title}${priceLine}`,
+          buttons: [
+            {
+              type: "web_url",
+              title: `Produto | EP.${epNum}`,
+              url: item.url,
+            },
+            {
+              type: "web_url",
+              title: "Ver vitrine do Corvo",
+              url: `${cleanBase}/?ep=${epNum}`,
+            },
+            {
+              type: "web_url",
+              title: "Ofertas no Telegram",
+              url: telegramUrl,
+            },
+          ],
         },
       },
     };
@@ -243,24 +221,18 @@ function buildDeliveryMessage(item, vitrineBaseUrl, telegramUrl) {
     attachment: {
       type: "template",
       payload: {
-        template_type: "generic",
-        elements: [
+        template_type: "button",
+        text: `${DELIVERY_TITLE}\n\nAcesse todos os achados garimpados na vitrine do Corvo:`,
+        buttons: [
           {
-            title: DELIVERY_TITLE,
-            subtitle: "Acesse todos os achados garimpados na vitrine do Corvo.",
-            image_url: `${cleanBase}/assets/logo.png`,
-            buttons: [
-              {
-                type: "web_url",
-                title: "Abrir Vitrine do Corvo",
-                url: `${cleanBase}/`,
-              },
-              {
-                type: "web_url",
-                title: "Ofertas no Telegram",
-                url: telegramUrl,
-              },
-            ],
+            type: "web_url",
+            title: "Abrir Vitrine do Corvo",
+            url: `${cleanBase}/`,
+          },
+          {
+            type: "web_url",
+            title: "Ofertas no Telegram",
+            url: telegramUrl,
           },
         ],
       },
@@ -388,7 +360,7 @@ async function processCommentChange(entryId, changeValue, env) {
     fallbackItem = items.find((item) => Number(item.ep) === epNumber) || null;
   }
 
-  const welcomeMsg = buildWelcomeMessage(epNumber, vitrineBaseUrl);
+  const welcomeMsg = buildWelcomeMessage(epNumber, rawFromUsername);
   const fallbackText = buildFallbackText(fallbackItem, vitrineBaseUrl, telegramUrl);
   const sent = await sendInstagramMessage(
     { comment_id: commentId },
@@ -431,32 +403,27 @@ async function checkUserFollowsBusiness(senderId, accessToken, apiVersion) {
   }
 }
 
-function buildNotFollowingMessage(epNumber, vitrineBaseUrl, botUsername) {
-  const cleanBase = vitrineBaseUrl.replace(/\/+$/, "");
+function buildNotFollowingMessage(epNumber, botUsername) {
   const cleanUser = String(botUsername || "promo.corvo").replace(/^@/, "");
   const payload = epNumber !== null && epNumber > 0 ? `SEND_EP:${epNumber}` : "SEND_EP:0";
   return {
     attachment: {
       type: "template",
       payload: {
-        template_type: "generic",
-        elements: [
+        template_type: "button",
+        text:
+          "Opa, ainda não te vi no ninho! 👀🐦\n\n" +
+          `Segue o @${cleanUser} rapidinho e depois toca em verificar que o link sai na hora!`,
+        buttons: [
           {
-            title: NOT_FOLLOWING_TITLE,
-            subtitle: NOT_FOLLOWING_SUBTITLE,
-            image_url: `${cleanBase}/assets/logo.png`,
-            buttons: [
-              {
-                type: "web_url",
-                title: `Seguir @${cleanUser}`,
-                url: `https://www.instagram.com/${cleanUser}/`,
-              },
-              {
-                type: "postback",
-                title: "Já segui! Verificar",
-                payload,
-              },
-            ],
+            type: "web_url",
+            title: `Seguir @${cleanUser}`,
+            url: `https://www.instagram.com/${cleanUser}/`,
+          },
+          {
+            type: "postback",
+            title: VERIFY_BUTTON_LABEL,
+            payload,
           },
         ],
       },
@@ -475,9 +442,10 @@ async function deliverEpisodeBySender(senderId, epNumber, igUserId, env, verifyF
 
   if (verifyFollow && getCfg(env, "REQUIRE_FOLLOW").toLowerCase() === "true") {
     const isFollowing = await checkUserFollowsBusiness(senderId, accessToken, apiVersion);
+    console.log("Checagem de seguidor:", { senderId, isFollowing });
     if (isFollowing === false) {
-      const notFollowingMsg = buildNotFollowingMessage(epNumber, vitrineBaseUrl, botUsername);
-      const fallback = `${NOT_FOLLOWING_TITLE}\n\n${NOT_FOLLOWING_SUBTITLE}\nhttps://www.instagram.com/${botUsername}/`;
+      const notFollowingMsg = buildNotFollowingMessage(epNumber, botUsername);
+      const fallback = `Opa, ainda não te vi no ninho! Segue o @${botUsername} em https://www.instagram.com/${botUsername}/ e tente novamente.`;
       await sendInstagramMessage(
         { id: senderId },
         notFollowingMsg,
@@ -511,7 +479,9 @@ async function deliverEpisodeBySender(senderId, epNumber, igUserId, env, verifyF
 async function processDirectMessage(entryId, messagingEvent, env) {
   const senderId = String((messagingEvent.sender && messagingEvent.sender.id) || "").trim();
   const igUserId = String(entryId || getCfg(env, "IG_USER_ID")).trim();
+  console.log("Evento DM/Postback recebido:", JSON.stringify(messagingEvent).slice(0, 600));
   if (!senderId) return;
+  if (senderId === igUserId) return;
 
   // Etapa 2: clique no botão "Segui! pode mandar!" / "Já segui! Verificar"
   if (messagingEvent.postback && messagingEvent.postback.payload) {
@@ -535,14 +505,25 @@ async function processDirectMessage(entryId, messagingEvent, env) {
   const text = String(message.text || "").trim();
   if (!text) return;
 
+  // Fallback se o clique do botão chegar como texto de mensagem
+  const normText = normalizeText(text);
+  if (
+    normText === normalizeText(WELCOME_BUTTON_LABEL) ||
+    normText === normalizeText(VERIFY_BUTTON_LABEL)
+  ) {
+    await deliverEpisodeBySender(senderId, null, igUserId, env, true);
+    return;
+  }
+
   const keyword = getCfg(env, "TRIGGER_KEYWORD");
   if (!matchesTrigger(text, keyword)) return;
 
   const epNumber = extractEpisodeNumber(text);
-  await deliverEpisodeBySender(senderId, epNumber, igUserId, env);
+  await deliverEpisodeBySender(senderId, epNumber, igUserId, env, false);
 }
 
 async function handleWebhookPayload(payload, env) {
+  console.log("WEBHOOK_POST:", JSON.stringify(payload).slice(0, 1500));
   if (!payload || payload.object !== "instagram" || !Array.isArray(payload.entry)) {
     return;
   }
@@ -551,8 +532,11 @@ async function handleWebhookPayload(payload, env) {
   for (const entry of payload.entry) {
     if (Array.isArray(entry.changes)) {
       for (const change of entry.changes) {
-        if (change && change.field === "comments" && change.value) {
+        if (!change || !change.value) continue;
+        if (change.field === "comments") {
           tasks.push(processCommentChange(entry.id, change.value, env));
+        } else if (change.field === "messaging_postbacks" || change.field === "messages") {
+          tasks.push(processDirectMessage(entry.id, change.value, env));
         }
       }
     }
