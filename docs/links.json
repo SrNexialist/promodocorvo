@@ -1,8 +1,30 @@
 {
   "brand": "Promos do Corvo",
   "handle": "@promo.corvo",
-  "updated_at": "2026-12-08T12:41:56-03:00",
+  "updated_at": "2026-12-08T14:43:55-03:00",
   "items": [
+    {
+      "ep": 6,
+      "code": "#06",
+      "title": "Mini Power Bank Carregador Portátil",
+      "category": "Tech",
+      "price": "",
+      "url": "https://s.shopee.com.br/40iiGFcIrz",
+      "cover": "covers/ep-06.jpg",
+      "publish_at": "2026-12-10T04:00:00-03:00",
+      "updated_at": "2026-12-08T14:43:55-03:00"
+    },
+    {
+      "ep": 5,
+      "code": "#05",
+      "title": "Kit 3 Lâmpadas De Vela Led",
+      "category": "Décor & Cozy",
+      "price": "",
+      "url": "https://s.shopee.com.br/6q2tUu80ng",
+      "cover": "covers/ep-05.jpg",
+      "publish_at": "2026-12-09T14:06:00-03:00",
+      "updated_at": "2026-12-08T14:06:43-03:00"
+    },
     {
       "ep": 4,
       "code": "#04",
