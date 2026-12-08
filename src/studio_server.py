@@ -11,6 +11,7 @@ import tempfile
 import threading
 import traceback
 import webbrowser
+from datetime import datetime
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -19,6 +20,7 @@ from urllib.parse import unquote, urlparse
 
 from src.reel_generator import (
     BASE_DIR,
+    CATEGORY_LABELS,
     DOCS_DIR,
     OUTPUT_DIR,
     generate_post_bundle,
@@ -100,6 +102,58 @@ def load_vitrine_state(docs_dir: Path = DOCS_DIR) -> dict[str, Any]:
         "items": items,
         "golden_hour_prompt": GOLDEN_HOUR_PROMPT,
     }
+
+
+def update_vitrine_entry(
+    ep: int,
+    *,
+    title: str,
+    category: str,
+    url: str,
+    price: str = "",
+    publish_at: str = "",
+    docs_dir: Path = DOCS_DIR,
+) -> dict[str, Any] | None:
+    """Atualiza metadados (título, categoria, link, preço, horário) de um episódio existente."""
+    links_path = docs_dir / "links.json"
+    if not links_path.exists():
+        return None
+    data = json.loads(links_path.read_text(encoding="utf-8"))
+    items = data.get("items", []) if isinstance(data, dict) else []
+
+    raw_cat = category.strip()
+    if raw_cat.lower() in CATEGORY_LABELS:
+        cat_label = CATEGORY_LABELS[raw_cat.lower()][0]
+    elif raw_cat in {"Tech", "Leitura", "Décor & Cozy"}:
+        cat_label = raw_cat
+    else:
+        cat_label = "Tech"
+
+    clean_publish = publish_at.strip()
+    if len(clean_publish) == 16 and "T" in clean_publish:
+        clean_publish = f"{clean_publish}:00-03:00"
+
+    updated_item: dict[str, Any] | None = None
+    now_iso = datetime.now().astimezone().isoformat(timespec="seconds")
+    for item in items:
+        if int(item.get("ep", -1)) == ep:
+            item["title"] = title.strip()
+            item["category"] = cat_label
+            item["url"] = url.strip()
+            item["price"] = price.strip()
+            item["publish_at"] = clean_publish
+            item["updated_at"] = now_iso
+            updated_item = item
+            break
+
+    if updated_item is None:
+        return None
+
+    data["updated_at"] = now_iso
+    tmp_path = links_path.with_suffix(".tmp")
+    tmp_path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    tmp_path.replace(links_path)
+    return updated_item
 
 
 def delete_vitrine_entry(ep: int, docs_dir: Path = DOCS_DIR) -> bool:
@@ -259,6 +313,9 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
             if req_path == "/api/publish":
                 self._handle_publish()
                 return
+            if req_path == "/api/update-item":
+                self._handle_update_item()
+                return
             if req_path == "/api/delete-item":
                 self._handle_delete_item()
                 return
@@ -356,6 +413,55 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
         msg = str(payload.get("message") or "").strip()
         result = publish_docs_to_github(BASE_DIR, message=msg)
         self._send_json(result, HTTPStatus.OK if result["ok"] else HTTPStatus.BAD_REQUEST)
+
+    def _handle_update_item(self) -> None:
+        payload = json.loads(self._read_body().decode("utf-8") or "{}")
+        ep = int(payload.get("ep") or 0)
+        title = str(payload.get("title") or "").strip()
+        url = str(payload.get("url") or "").strip()
+        category = str(payload.get("category") or "Tech").strip()
+        price = str(payload.get("price") or "").strip()
+        publish_at = str(payload.get("publish_at") or "").strip()
+        auto_push = bool(payload.get("auto_push", False))
+
+        if ep <= 0 or not title or not url:
+            self._send_json(
+                {"ok": False, "error": "Preencha Título e Link para salvar."},
+                HTTPStatus.BAD_REQUEST,
+            )
+            return
+
+        updated = update_vitrine_entry(
+            ep,
+            title=title,
+            category=category,
+            url=url,
+            price=price,
+            publish_at=publish_at,
+            docs_dir=DOCS_DIR,
+        )
+        if updated is None:
+            self._send_json(
+                {"ok": False, "error": f"Episódio #{ep:02d} não encontrado na vitrine."},
+                HTTPStatus.NOT_FOUND,
+            )
+            return
+
+        git_result = None
+        if auto_push:
+            git_result = publish_docs_to_github(
+                BASE_DIR,
+                message=f"chore: edita {updated.get('code', f'#{ep:02d}')} na vitrine",
+            )
+
+        self._send_json(
+            {
+                "ok": True,
+                "item": updated,
+                "git": git_result,
+                "state": load_vitrine_state(DOCS_DIR),
+            }
+        )
 
     def _handle_delete_item(self) -> None:
         payload = json.loads(self._read_body().decode("utf-8") or "{}")

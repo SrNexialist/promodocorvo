@@ -25,6 +25,7 @@ from src.studio_server import (
     delete_vitrine_entry,
     load_vitrine_state,
     parse_multipart_form,
+    update_vitrine_entry,
 )
 
 
@@ -143,6 +144,21 @@ class TestStudioServer(unittest.TestCase):
             state = load_vitrine_state(docs)
             self.assertEqual(state["next_ep"], 5)
             self.assertEqual(len(state["items"]), 1)
+
+            updated = update_vitrine_entry(
+                4,
+                title="Barra LED Sensor 🕯️",
+                category="Décor & Cozy",
+                url="https://s.shopee.com.br/4-novo",
+                price="R$ 39,90",
+                publish_at="2026-12-09T10:00",
+                docs_dir=docs,
+            )
+            self.assertIsNotNone(updated)
+            assert updated is not None
+            self.assertEqual(updated["title"], "Barra LED Sensor 🕯️")
+            self.assertEqual(updated["publish_at"], "2026-12-09T10:00:00-03:00")
+            self.assertEqual(updated["cover"], "covers/ep-04.jpg")
 
             self.assertTrue(delete_vitrine_entry(4, docs_dir=docs))
             state_after = load_vitrine_state(docs)

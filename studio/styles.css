@@ -378,4 +378,38 @@ textarea:focus {
 .item-actions {
   display: flex;
   gap: 6px;
+  flex-wrap: wrap;
+}
+
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: rgba(6, 4, 3, 0.78);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+}
+
+.modal-backdrop.hidden {
+  display: none;
+}
+
+.modal-card {
+  width: 100%;
+  max-width: 540px;
+  background: linear-gradient(180deg, var(--panel), var(--panel-2));
+  border: 1px solid #8e7563;
+  border-radius: 18px;
+  padding: 20px;
+  box-shadow: 0 22px 54px rgba(0, 0, 0, 0.72);
+}
+
+.modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 6px;
 }

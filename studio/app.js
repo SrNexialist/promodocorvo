@@ -16,8 +16,39 @@
   const itemsList = document.getElementById("itemsList");
   const countBadge = document.getElementById("countBadge");
 
+  const editModal = document.getElementById("editModal");
+  const editModalTitle = document.getElementById("editModalTitle");
+  const editForm = document.getElementById("editForm");
+  const editEp = document.getElementById("editEp");
+  const editTitle = document.getElementById("editTitle");
+  const editCategory = document.getElementById("editCategory");
+  const editPrice = document.getElementById("editPrice");
+  const editUrl = document.getElementById("editUrl");
+  const editPublishAt = document.getElementById("editPublishAt");
+  const editAutoPush = document.getElementById("editAutoPush");
+  const saveEditBtn = document.getElementById("saveEditBtn");
+  const closeEditBtn = document.getElementById("closeEditBtn");
+  const cancelEditBtn = document.getElementById("cancelEditBtn");
+  const clearScheduleBtn = document.getElementById("clearScheduleBtn");
+
   let lastOutputDir = "";
   let goldenHourPrompt = "";
+
+  function openEditModal(item) {
+    editEp.value = String(item.ep);
+    editModalTitle.textContent = `Editar ${item.code || `#${item.ep}`}`;
+    editTitle.value = item.title || "";
+    editCategory.value = item.category || "Tech";
+    editPrice.value = item.price || "";
+    editUrl.value = item.url || "";
+    editPublishAt.value = item.publish_at ? String(item.publish_at).slice(0, 16) : "";
+    editModal.classList.remove("hidden");
+    editTitle.focus();
+  }
+
+  function closeEditModal() {
+    editModal.classList.add("hidden");
+  }
 
   function showBox(el, text, isOk) {
     el.textContent = text;
@@ -68,6 +99,13 @@
 
       const actions = document.createElement("div");
       actions.className = "item-actions";
+
+      const editBtn = document.createElement("button");
+      editBtn.className = "btn btn-outline btn-sm";
+      editBtn.type = "button";
+      editBtn.textContent = "Editar";
+      editBtn.addEventListener("click", () => openEditModal(item));
+      actions.appendChild(editBtn);
 
       const openLink = document.createElement("a");
       openLink.className = "btn btn-outline btn-sm";
@@ -191,6 +229,50 @@
     } finally {
       publishTopBtn.disabled = false;
       publishTopBtn.textContent = "Publicar no GitHub";
+    }
+  });
+
+  closeEditBtn.addEventListener("click", closeEditModal);
+  cancelEditBtn.addEventListener("click", closeEditModal);
+  clearScheduleBtn.addEventListener("click", () => {
+    editPublishAt.value = "";
+  });
+  editModal.addEventListener("click", (event) => {
+    if (event.target === editModal) closeEditModal();
+  });
+
+  editForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    saveEditBtn.disabled = true;
+    saveEditBtn.textContent = "Salvando...";
+    try {
+      const resp = await fetch("/api/update-item", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ep: Number(editEp.value),
+          title: editTitle.value.trim(),
+          category: editCategory.value,
+          price: editPrice.value.trim(),
+          url: editUrl.value.trim(),
+          publish_at: editPublishAt.value.trim(),
+          auto_push: editAutoPush.checked,
+        }),
+      });
+      const data = await resp.json();
+      if (!resp.ok || !data.ok) throw new Error(data.error || "Erro ao salvar alterações.");
+      if (data.state) applyState(data.state);
+      closeEditModal();
+      let msg = `Episódio ${data.item.code} atualizado com sucesso!`;
+      if (data.git) {
+        msg += `\n\nGitHub Pages (${data.git.ok ? "OK" : "Erro"}):\n${data.git.log}`;
+      }
+      showBox(toolLog, msg, !data.git || data.git.ok);
+    } catch (err) {
+      showBox(toolLog, `Erro ao editar: ${err.message}`, false);
+    } finally {
+      saveEditBtn.disabled = false;
+      saveEditBtn.textContent = "Salvar alterações";
     }
   });
 

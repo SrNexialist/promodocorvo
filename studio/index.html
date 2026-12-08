@@ -154,6 +154,55 @@
     </section>
   </main>
 
+  <div id="editModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="editModalTitle">
+    <div class="modal-card">
+      <div class="panel-head">
+        <h2 id="editModalTitle">Editar Episódio</h2>
+        <button id="closeEditBtn" class="btn btn-outline btn-sm" type="button">Fechar</button>
+      </div>
+      <form id="editForm" class="form">
+        <input id="editEp" name="ep" type="hidden" />
+        <label>
+          <span>Título (pode adicionar/trocar emojis)</span>
+          <input id="editTitle" name="title" type="text" required />
+        </label>
+        <div class="row two">
+          <label>
+            <span>Categoria</span>
+            <select id="editCategory" name="category">
+              <option value="Tech">Tech</option>
+              <option value="Décor & Cozy">Décor &amp; Cozy</option>
+              <option value="Leitura">Leitura</option>
+            </select>
+          </label>
+          <label>
+            <span>Preço (opcional)</span>
+            <input id="editPrice" name="price" type="text" placeholder="R$ 49,90" />
+          </label>
+        </div>
+        <label>
+          <span>Link de afiliado</span>
+          <input id="editUrl" name="url" type="url" required />
+        </label>
+        <label>
+          <span>Liberar na vitrine em (vazio = libera agora)</span>
+          <div class="inline-form">
+            <input id="editPublishAt" name="publish_at" type="datetime-local" />
+            <button id="clearScheduleBtn" class="btn btn-outline btn-sm" type="button">Limpar</button>
+          </div>
+        </label>
+        <label class="check">
+          <input id="editAutoPush" name="auto_push" type="checkbox" checked />
+          <span>Publicar alteração no ar automaticamente</span>
+        </label>
+        <div class="modal-actions">
+          <button id="cancelEditBtn" class="btn btn-outline" type="button">Cancelar</button>
+          <button id="saveEditBtn" class="btn btn-ember" type="submit">Salvar alterações</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <script src="/studio/app.js"></script>
 </body>
 </html>
