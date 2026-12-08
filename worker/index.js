@@ -56,6 +56,7 @@ function formatPublicReply(rawUsername) {
 
 const WELCOME_BUTTON_LABEL = "Segui! pode mandar!";
 const VERIFY_BUTTON_LABEL = "Já segui! Verificar";
+const EXPLORE_BUTTON_LABEL = "Quero!";
 
 const DELIVERY_TITLE = "Aqui está o link! Até o próximo voo! 🐦🖤";
 
@@ -202,32 +203,46 @@ function buildDeliveryMessage(item, vitrineBaseUrl, telegramUrl) {
               title: `Produto | EP.${epNum}`,
               url: item.url,
             },
-            {
-              type: "web_url",
-              title: "Ver vitrine do Corvo",
-              url: `${cleanBase}/?ep=${epNum}`,
-            },
-            {
-              type: "web_url",
-              title: "Ofertas no Telegram",
-              url: telegramUrl,
-            },
           ],
         },
       },
     };
   }
 
+  return buildExploreLinksMessage(cleanBase, telegramUrl);
+}
+
+function buildExplorePromptMessage() {
   return {
     attachment: {
       type: "template",
       payload: {
         template_type: "button",
-        text: `${DELIVERY_TITLE}\n\nAcesse todos os achados garimpados na vitrine do Corvo:`,
+        text: "Se quiser explorar mais itens ou receber ofertas fresquinhas todo dia, me avise! 🐦✨",
+        buttons: [
+          {
+            type: "postback",
+            title: EXPLORE_BUTTON_LABEL,
+            payload: "EXPLORE_MORE",
+          },
+        ],
+      },
+    },
+  };
+}
+
+function buildExploreLinksMessage(vitrineBaseUrl, telegramUrl) {
+  const cleanBase = vitrineBaseUrl.replace(/\/+$/, "");
+  return {
+    attachment: {
+      type: "template",
+      payload: {
+        template_type: "button",
+        text: "O ninho está aberto! Escolha por onde quer começar: 🐦🖤",
         buttons: [
           {
             type: "web_url",
-            title: "Abrir Vitrine do Corvo",
+            title: "Vitrine do Corvo",
             url: `${cleanBase}/`,
           },
           {
@@ -245,14 +260,9 @@ function buildFallbackText(item, vitrineBaseUrl, telegramUrl) {
   const cleanBase = vitrineBaseUrl.replace(/\/+$/, "");
   if (item && item.url) {
     const code = item.code || `#${String(item.ep).padStart(2, "0")}`;
-    return (
-      `${DELIVERY_TITLE}\n\n` +
-      `Produto | EP.${item.ep} (${code}):\n${item.url}\n\n` +
-      `Vitrine: ${cleanBase}/?ep=${item.ep}\n` +
-      `Telegram: ${telegramUrl}`
-    );
+    return `${DELIVERY_TITLE}\n\nProduto | EP.${item.ep} (${code}):\n${item.url}`;
   }
-  return `${DELIVERY_TITLE}\n\nVitrine do Corvo: ${cleanBase}/\nTelegram: ${telegramUrl}`;
+  return `O ninho está aberto!\n\nVitrine do Corvo: ${cleanBase}/\nOfertas no Telegram: ${telegramUrl}`;
 }
 
 async function fetchPageAccessToken(pageId, accessToken, apiVersion) {
@@ -432,31 +442,43 @@ async function processCommentChange(entryId, changeValue, env) {
   }
 }
 
-async function checkUserFollowsBusiness(senderId, accessToken, apiVersion) {
+async function checkUserFollowsBusiness(senderId, accessToken, apiVersion, pageId = DEFAULTS.PAGE_ID) {
   /**
    * Consulta em tempo real se o usuário segue a conta (is_user_follow_business).
    * Retorna: true (segue), false (não segue), ou null (erro/sem permissão -> fail-open para não perder venda).
    */
   if (!senderId || !accessToken) return null;
   const apiBase = getApiBase(accessToken, apiVersion);
-  const url = `${apiBase}/${encodeURIComponent(senderId)}?fields=is_user_follow_business`;
-  try {
-    const resp = await fetch(url, {
-      headers: { Authorization: `Bearer ${accessToken}` },
-    });
-    if (!resp.ok) {
-      console.warn("Não foi possível checar is_user_follow_business:", resp.status, await resp.text());
-      return null;
+  const url = `${apiBase}/${encodeURIComponent(senderId)}?fields=name,username,is_user_follow_business`;
+
+  const tokensToTry = [accessToken];
+  if (String(accessToken).startsWith("EAA") && pageId) {
+    const pageToken = await fetchPageAccessToken(pageId, accessToken, apiVersion);
+    if (pageToken && pageToken !== accessToken) {
+      tokensToTry.push(pageToken);
     }
-    const data = await resp.json();
-    if (typeof data.is_user_follow_business === "boolean") {
-      return data.is_user_follow_business;
-    }
-    return null;
-  } catch (err) {
-    console.warn("Erro de rede ao checar seguidor:", err);
-    return null;
   }
+
+  for (const token of tokensToTry) {
+    try {
+      const resp = await fetch(url, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const rawText = await resp.text();
+      if (!resp.ok) {
+        console.warn("Não foi possível checar is_user_follow_business:", resp.status, rawText);
+        continue;
+      }
+      const data = JSON.parse(rawText);
+      console.log("Perfil IG consultado (follow check):", rawText);
+      if (typeof data.is_user_follow_business === "boolean") {
+        return data.is_user_follow_business;
+      }
+    } catch (err) {
+      console.warn("Erro ao checar seguidor:", err);
+    }
+  }
+  return null;
 }
 
 function buildNotFollowingMessage(epNumber, botUsername) {
@@ -498,7 +520,7 @@ async function deliverEpisodeBySender(senderId, epNumber, igUserId, env, verifyF
   const pageId = getCfg(env, "PAGE_ID");
 
   if (verifyFollow && getCfg(env, "REQUIRE_FOLLOW").toLowerCase() === "true") {
-    const isFollowing = await checkUserFollowsBusiness(senderId, accessToken, apiVersion);
+    const isFollowing = await checkUserFollowsBusiness(senderId, accessToken, apiVersion, pageId);
     console.log("Checagem de seguidor:", { senderId, isFollowing });
     if (isFollowing === false) {
       const notFollowingMsg = buildNotFollowingMessage(epNumber, botUsername);
@@ -524,13 +546,48 @@ async function deliverEpisodeBySender(senderId, epNumber, igUserId, env, verifyF
 
   const deliveryMsg = buildDeliveryMessage(matchedItem, vitrineBaseUrl, telegramUrl);
   const fallbackText = buildFallbackText(matchedItem, vitrineBaseUrl, telegramUrl);
-  await sendInstagramMessage(
+  const sent = await sendInstagramMessage(
     { id: senderId },
     deliveryMsg,
     accessToken,
     apiVersion,
     igUserId,
     fallbackText,
+    pageId,
+  );
+
+  // Se entregou um produto específico, manda em seguida o convite opcional com o botão "Quero!"
+  if (sent && matchedItem && matchedItem.url) {
+    await sendInstagramMessage(
+      { id: senderId },
+      buildExplorePromptMessage(),
+      accessToken,
+      apiVersion,
+      igUserId,
+      "",
+      pageId,
+    );
+  }
+}
+
+async function deliverExploreLinks(senderId, igUserId, env) {
+  const accessToken = (env.INSTAGRAM_ACCESS_TOKEN || "").trim();
+  if (!accessToken || !senderId) return;
+
+  const apiVersion = getCfg(env, "GRAPH_API_VERSION");
+  const vitrineBaseUrl = getCfg(env, "VITRINE_BASE_URL");
+  const telegramUrl = getCfg(env, "TELEGRAM_URL");
+  const pageId = getCfg(env, "PAGE_ID");
+
+  const exploreMsg = buildExploreLinksMessage(vitrineBaseUrl, telegramUrl);
+  const fallback = buildFallbackText(null, vitrineBaseUrl, telegramUrl);
+  await sendInstagramMessage(
+    { id: senderId },
+    exploreMsg,
+    accessToken,
+    apiVersion,
+    igUserId,
+    fallback,
     pageId,
   );
 }
@@ -542,9 +599,13 @@ async function processDirectMessage(entryId, messagingEvent, env) {
   if (!senderId) return;
   if (senderId === igUserId) return;
 
-  // Etapa 2: clique no botão "Segui! pode mandar!" / "Já segui! Verificar"
+  // Etapa 2: clique nos botões ("Segui! pode mandar!", "Já segui! Verificar", "Quero!")
   if (messagingEvent.postback && messagingEvent.postback.payload) {
     const payload = String(messagingEvent.postback.payload);
+    if (payload === "EXPLORE_MORE") {
+      await deliverExploreLinks(senderId, igUserId, env);
+      return;
+    }
     if (payload.startsWith("SEND_EP:")) {
       const epNum = parseInt(payload.slice("SEND_EP:".length), 10);
       await deliverEpisodeBySender(
@@ -566,6 +627,10 @@ async function processDirectMessage(entryId, messagingEvent, env) {
 
   // Fallback se o clique do botão chegar como texto de mensagem
   const normText = normalizeText(text);
+  if (normText === "quero!" || normText === "quero") {
+    await deliverExploreLinks(senderId, igUserId, env);
+    return;
+  }
   if (
     normText === normalizeText(WELCOME_BUTTON_LABEL) ||
     normText === normalizeText(VERIFY_BUTTON_LABEL)
