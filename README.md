@@ -9,7 +9,15 @@ python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 ```
 
-## Gerar novo episódio (ex.: `#05`)
+## Modo Visual (sem terminal — recomendado)
+
+Dê duplo clique em **`Abrir Estudio Corvo.bat`** na pasta do projeto. O navegador abre o painel local em `http://127.0.0.1:8765` com:
+* Formulário visual para criar novo episódio (vídeo + capa opcional + legenda + agendamento);
+* Prévia do Reel 9:16, capa 1:1 e botão **Copiar Legenda**;
+* Botão **Copiar Prompt Mesa + Golden Hour** para o Google Flow;
+* Botão **Publicar no GitHub** com 1 clique (`git push` de `docs/`).
+
+## Modo CLI (opcional) — Gerar novo episódio (ex.: `#05`)
 
 ```powershell
 .\.venv\Scripts\python.exe gerar_post.py `
@@ -24,12 +32,6 @@ python -m venv .venv
 
 * Opcional `--cover "C:\caminho\foto_golden_hour.jpg"` para usar uma imagem pronta do Google Flow como capa 1:1 limpa.
 * Opcional `--publish-at "2026-12-08T13:00:00-03:00"` para liberar o card automaticamente na vitrine no horário programado.
-
-## Re-sincronizar do Linktree
-
-```powershell
-.\.venv\Scripts\python.exe gerar_post.py --import-linktree https://linktr.ee/promodocorvo
-```
 
 ## Publicar a vitrine grátis no GitHub Pages
 

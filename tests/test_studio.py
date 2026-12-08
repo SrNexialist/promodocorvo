@@ -4,17 +4,26 @@ from __future__ import annotations
 
 import json
 import tempfile
+import threading
 import unittest
+from http.server import ThreadingHTTPServer
 from pathlib import Path
+
+import requests
 
 from src.reel_generator import (
     BRAND_DIR,
     build_caption,
     format_episode_code,
     generate_post_bundle,
-    parse_linktree_html,
     probe_video,
     upsert_vitrine_entry,
+)
+from src.studio_server import (
+    StudioRequestHandler,
+    delete_vitrine_entry,
+    load_vitrine_state,
+    parse_multipart_form,
 )
 
 
@@ -88,16 +97,66 @@ class TestReelGeneratorAndVitrine(unittest.TestCase):
             self.assertEqual((rendered_meta.width, rendered_meta.height), (1080, 1920))
             self.assertTrue((docs_dir / "links.json").exists())
 
-    def test_parse_linktree_html_extracts_public_links(self) -> None:
-        html_doc = (
-            '<html><script id="__NEXT_DATA__" type="application/json">'
-            '{"props":{"pageProps":{"links":[{"title":"EP. 1 - Suporte","url":"https://s.shopee.com.br/abc","thumbnail":"https://img.test/1.jpg"}]}}}'
-            "</script></html>"
+
+class TestStudioServer(unittest.TestCase):
+    def test_parse_multipart_form_extracts_fields_and_binary_file(self) -> None:
+        boundary = "----CorvoBoundary123"
+        body = (
+            f"--{boundary}\r\n"
+            'Content-Disposition: form-data; name="title"\r\n\r\n'
+            "Luminária LED\r\n"
+            f"--{boundary}\r\n"
+            'Content-Disposition: form-data; name="video"; filename="clip.mp4"\r\n'
+            "Content-Type: video/mp4\r\n\r\n"
+            "FAKEVIDEO\r\n"
+            f"--{boundary}--\r\n"
+        ).encode("utf-8")
+        fields, files = parse_multipart_form(
+            f"multipart/form-data; boundary={boundary}",
+            body,
         )
-        items = parse_linktree_html(html_doc)
-        self.assertEqual(len(items), 1)
-        self.assertEqual(items[0]["title"], "EP. 1 - Suporte")
-        self.assertEqual(items[0]["url"], "https://s.shopee.com.br/abc")
+        self.assertEqual(fields["title"], "Luminária LED")
+        self.assertEqual(files["video"][0], "clip.mp4")
+        self.assertEqual(files["video"][1], b"FAKEVIDEO")
+
+    def test_load_and_delete_vitrine_state(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            docs = Path(tmpdir)
+            upsert_vitrine_entry(
+                docs / "links.json",
+                ep=4,
+                episode_code="#04",
+                title="Barra LED",
+                category="decor",
+                url="https://s.shopee.com.br/4",
+                cover_rel_path="covers/ep-04.jpg",
+            )
+            state = load_vitrine_state(docs)
+            self.assertEqual(state["next_ep"], 5)
+            self.assertEqual(len(state["items"]), 1)
+
+            self.assertTrue(delete_vitrine_entry(4, docs_dir=docs))
+            state_after = load_vitrine_state(docs)
+            self.assertEqual(state_after["next_ep"], 1)
+            self.assertEqual(len(state_after["items"]), 0)
+
+    def test_studio_http_endpoints_respond(self) -> None:
+        server = ThreadingHTTPServer(("127.0.0.1", 0), StudioRequestHandler)
+        port = server.server_address[1]
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            home = requests.get(f"http://127.0.0.1:{port}/", timeout=5)
+            self.assertEqual(home.status_code, 200)
+            self.assertIn("Estúdio Promos do Corvo", home.text)
+
+            state = requests.get(f"http://127.0.0.1:{port}/api/state", timeout=5)
+            self.assertEqual(state.status_code, 200)
+            data = state.json()
+            self.assertGreaterEqual(data["next_ep"], 5)
+        finally:
+            server.shutdown()
+            server.server_close()
 
 
 if __name__ == "__main__":

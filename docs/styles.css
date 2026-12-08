@@ -176,6 +176,11 @@ body {
   border-color: var(--bronze);
 }
 
+.card-featured {
+  border-color: var(--ember);
+  box-shadow: 0 0 0 2px rgba(232, 93, 26, 0.35), 0 18px 34px rgba(0, 0, 0, 0.55);
+}
+
 .card-cover {
   width: 100%;
   aspect-ratio: 1 / 1;

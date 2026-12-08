@@ -7,15 +7,13 @@ import re
 import shutil
 import subprocess
 import tempfile
-import unicodedata
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 from typing import Any
 
 import imageio_ffmpeg
-import requests
-from PIL import Image, ImageDraw, ImageEnhance, ImageFont
+from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageFont
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -198,60 +196,114 @@ def _make_circular_logo(size: int) -> Image.Image | None:
     return result
 
 
-def render_cta_overlay_png(
+def render_cta_card_png(
     output_path: Path,
     episode_code: str,
     keyword: str = "CORVO",
-    width: int = 1080,
-    height: int = 1920,
 ) -> Path:
-    """Cria overlay RGBA transparente 1080x1920 com CTA discreto no rodapé."""
-    canvas = Image.new("RGBA", (width, height), (0, 0, 0, 0))
-    draw = ImageDraw.Draw(canvas)
+    """Cria sprite RGBA compacto do card CTA com sombra suave e brilho âmbar."""
+    canvas_w, canvas_h = 980, 236
+    pad_x, pad_y = 40, 42
+    pill_w, pill_h = 900, 148
 
-    pill_w = 880
-    pill_h = 136
-    pill_x = (width - pill_w) // 2
-    pill_y = height - 340
+    canvas = Image.new("RGBA", (canvas_w, canvas_h), (0, 0, 0, 0))
 
+    # Sombra projetada suave para destaque em qualquer vídeo
+    shadow_layer = Image.new("RGBA", (canvas_w, canvas_h), (0, 0, 0, 0))
+    shadow_draw = ImageDraw.Draw(shadow_layer)
+    shadow_draw.rounded_rectangle(
+        (pad_x, pad_y + 10, pad_x + pill_w, pad_y + pill_h + 10),
+        radius=36,
+        fill=(0, 0, 0, 185),
+    )
+    shadow_layer = shadow_layer.filter(ImageFilter.GaussianBlur(18))
+    canvas = Image.alpha_composite(canvas, shadow_layer)
+
+    # Brilho âmbar suave no canto direito (atrás do selo #EP)
+    badge_font = _load_font(36, bold=True)
+    measure_draw = ImageDraw.Draw(canvas)
+    tb = measure_draw.textbbox((0, 0), episode_code, font=badge_font)
+    bw = (tb[2] - tb[0]) + 46
+    bh = 68
+    bx = pad_x + pill_w - bw - 26
+    by = pad_y + (pill_h - bh) // 2
+
+    glow_layer = Image.new("RGBA", (canvas_w, canvas_h), (0, 0, 0, 0))
+    glow_draw = ImageDraw.Draw(glow_layer)
+    glow_draw.rounded_rectangle(
+        (bx - 10, by - 10, bx + bw + 10, by + bh + 10),
+        radius=26,
+        fill=(*THEME["ember"], 125),
+    )
+    glow_layer = glow_layer.filter(ImageFilter.GaussianBlur(16))
+
+    # Corpo principal do card (fundo escuro translúcido + borda dupla bronze)
+    card_layer = Image.new("RGBA", (canvas_w, canvas_h), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(card_layer)
     draw.rounded_rectangle(
-        (pill_x, pill_y, pill_x + pill_w, pill_y + pill_h),
-        radius=34,
-        fill=(*THEME["bg_dark"], 224),
-        outline=(*THEME["bronze"], 220),
+        (pad_x, pad_y, pad_x + pill_w, pad_y + pill_h),
+        radius=36,
+        fill=(*THEME["bg_dark"], 236),
+        outline=(*THEME["bronze"], 230),
         width=3,
     )
+    draw.rounded_rectangle(
+        (pad_x + 6, pad_y + 6, pad_x + pill_w - 6, pad_y + pill_h - 6),
+        radius=31,
+        outline=(*THEME["bronze"], 85),
+        width=1,
+    )
 
-    logo = _make_circular_logo(88)
-    text_left = pill_x + 36
+    # Faixa de acento lateral em brasa
+    draw.rounded_rectangle(
+        (pad_x + 14, pad_y + 34, pad_x + 21, pad_y + pill_h - 34),
+        radius=4,
+        fill=(*THEME["ember"], 245),
+    )
+
+    canvas = Image.alpha_composite(canvas, card_layer)
+    canvas = Image.alpha_composite(canvas, glow_layer)
+    draw = ImageDraw.Draw(canvas)
+
+    logo = _make_circular_logo(94)
+    text_left = pad_x + 42
     if logo is not None:
-        canvas.alpha_composite(logo, (pill_x + 24, pill_y + (pill_h - 88) // 2))
-        text_left = pill_x + 132
+        canvas.alpha_composite(logo, (pad_x + 32, pad_y + (pill_h - 94) // 2))
+        text_left = pad_x + 144
 
     font_main = _load_font(38, bold=True)
     font_sub = _load_font(27, bold=False)
     cta_line = f'Comente "{keyword.upper()}" para o link'
     sub_line = f"Ou busque {episode_code} no link da bio  •  @promo.corvo"
 
-    draw.text((text_left, pill_y + 24), cta_line, font=font_main, fill=(*THEME["parchment"], 255))
-    draw.text((text_left, pill_y + 76), sub_line, font=font_sub, fill=(*THEME["muted"], 255))
+    draw.text((text_left, pad_y + 28), cta_line, font=font_main, fill=(*THEME["parchment"], 255))
+    draw.text((text_left, pad_y + 82), sub_line, font=font_sub, fill=(*THEME["muted"], 255))
 
-    badge_font = _load_font(34, bold=True)
-    badge_text = episode_code
-    tb = draw.textbbox((0, 0), badge_text, font=badge_font)
-    bw = (tb[2] - tb[0]) + 40
-    bh = 62
-    bx = pill_x + pill_w - bw - 24
-    by = pill_y + (pill_h - bh) // 2
+    # Selo #EP em destaque
     draw.rounded_rectangle(
         (bx, by, bx + bw, by + bh),
-        radius=18,
-        fill=(*THEME["ember"], 245),
+        radius=20,
+        fill=(*THEME["ember"], 255),
+        outline=(255, 196, 156, 175),
+        width=2,
     )
-    draw.text((bx + 20, by + 11), badge_text, font=badge_font, fill=(255, 250, 245, 255))
+    draw.text((bx + 23, by + 13), episode_code, font=badge_font, fill=(255, 250, 245, 255))
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
     canvas.save(output_path, "PNG")
+    return output_path
+
+
+def render_bottom_scrim_png(output_path: Path, width: int = 1080, height: int = 560) -> Path:
+    """Cria gradiente escuro suave para melhorar contraste do card no rodapé."""
+    scrim = Image.new("RGBA", (width, height), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(scrim)
+    for y in range(height):
+        ratio = y / max(1, height - 1)
+        alpha = int(175 * (ratio ** 1.6))
+        draw.line([(0, y), (width, y)], fill=(*THEME["bg_dark"], alpha))
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    scrim.save(output_path, "PNG")
     return output_path
 
 
@@ -327,7 +379,7 @@ def render_cover_image(
     draw.rounded_rectangle((54, 54, 54 + ep_w, 132), radius=20, fill=(*THEME["ember"], 245))
     draw.text((78, 68), episode_code, font=ep_font, fill=(255, 250, 245, 255))
 
-    cat_text = f"✦ {cat_label.upper()} ✦"
+    cat_text = f"•  {cat_label.upper()}  •"
     cat_box = draw.textbbox((0, 0), cat_text, font=cat_font)
     cat_w = (cat_box[2] - cat_box[0]) + 42
     draw.rounded_rectangle(
@@ -373,9 +425,10 @@ def render_reel_video(
     episode_code: str,
     keyword: str = "CORVO",
     max_duration: float = 12.0,
-    cta_seconds: float = 2.8,
+    cta_seconds: float = 3.2,
+    enhance_video: bool = True,
 ) -> VideoMetadata:
-    """Renderiza Reel 9:16 (1080x1920) em tela cheia com CTA apenas nos segundos finais."""
+    """Renderiza Reel 9:16 (1080x1920) com melhoria visual e animação suave do card CTA."""
     ffmpeg_exe = imageio_ffmpeg.get_ffmpeg_exe()
     meta = probe_video(input_video, ffmpeg_exe=ffmpeg_exe)
 
@@ -386,53 +439,99 @@ def render_reel_video(
         target_duration = max_duration if max_duration > 0 else 10.0
 
     cta_start = max(0.0, target_duration - cta_seconds)
+    fade_in_dur = min(0.45, max(0.2, (target_duration - cta_start) * 0.25))
+    slide_dur = 0.50
+    fade_out_dur = 0.25 if (target_duration - cta_start) >= 1.4 else 0.0
+    fade_out_start = max(cta_start + fade_in_dur, target_duration - fade_out_dur)
+
     aspect_ratio = meta.width / max(1, meta.height)
+    enhance_chain = (
+        ",hqdn3d=1.5:1.5:3:3,"
+        "unsharp=5:5:0.75:3:3:0.35,"
+        "eq=contrast=1.06:saturation=1.10:brightness=0.01"
+        if enhance_video
+        else ""
+    )
+
+    # Animação suave: sobe 115px com ease-out cúbico e depois faz flutuação leve (±5px)
+    base_y = 1485
+    y_expr = (
+        f"if(lt(t-{cta_start:.2f},{slide_dur:.2f}),"
+        f"{base_y}+115*pow(max(0,1-(t-{cta_start:.2f})/{slide_dur:.2f}),3),"
+        f"{base_y}+5*sin(3.4*(t-{cta_start:.2f}-{slide_dur:.2f})))"
+    )
+    fade_out_filter = (
+        f",fade=t=out:st={fade_out_start:.2f}:d={fade_out_dur:.2f}:alpha=1"
+        if fade_out_dur > 0
+        else ""
+    )
 
     output_video.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as tmpdir:
         tmp = Path(tmpdir)
-        overlay_png = render_cta_overlay_png(tmp / "cta.png", episode_code, keyword=keyword)
+        card_png = render_cta_card_png(tmp / "cta_card.png", episode_code, keyword=keyword)
+        scrim_png = render_bottom_scrim_png(tmp / "scrim.png")
 
         cmd: list[str] = [ffmpeg_exe, "-y", "-i", str(input_video)]
         if max_duration > 0 and meta.duration > max_duration:
             cmd.extend(["-t", f"{target_duration:.2f}"])
 
         if aspect_ratio <= 0.85:
-            # Vídeo já vertical ou quase 4:5 -> preenche tela cheia 9:16 para retenção máxima
-            cmd.extend(["-loop", "1", "-i", str(overlay_png)])
+            # Vídeo já vertical ou quase 4:5 -> tela cheia 9:16 com upscale Lanczos
+            cmd.extend(["-loop", "1", "-framerate", "30", "-i", str(scrim_png)])
+            cmd.extend(["-loop", "1", "-framerate", "30", "-i", str(card_png)])
             filter_complex = (
-                "[0:v]scale=1080:1920:force_original_aspect_ratio=increase,"
-                "crop=1080:1920,setsar=1,fps=30[base];"
-                f"[base][1:v]overlay=0:0:enable='gte(t,{cta_start:.2f})':shortest=1[v]"
+                f"[0:v]scale=1080:1920:force_original_aspect_ratio=increase:flags=lanczos,"
+                f"crop=1080:1920,setsar=1,fps=30{enhance_chain}[base];"
+                f"[1:v]format=rgba,fade=t=in:st={cta_start:.2f}:d={fade_in_dur:.2f}:alpha=1{fade_out_filter}[scrim];"
+                f"[2:v]format=rgba,fade=t=in:st={cta_start:.2f}:d={fade_in_dur:.2f}:alpha=1{fade_out_filter}[card];"
+                f"[base][scrim]overlay=0:H-h:enable='gte(t,{cta_start:.2f})':shortest=1[with_scrim];"
+                f"[with_scrim][card]overlay=x=(W-w)/2:y='{y_expr}':enable='gte(t,{cta_start:.2f})':shortest=1[v]"
             )
         else:
-            # Vídeo quadrado/horizontal -> usa fundo vitoriano da marca sem cortar o produto
+            # Vídeo quadrado/horizontal -> fundo vitoriano da marca + produto nítido
             backdrop_png = render_victorian_backdrop_png(tmp / "backdrop.png")
-            cmd.extend(["-loop", "1", "-i", str(backdrop_png)])
-            cmd.extend(["-loop", "1", "-i", str(overlay_png)])
+            cmd.extend(["-loop", "1", "-framerate", "30", "-i", str(backdrop_png)])
+            cmd.extend(["-loop", "1", "-framerate", "30", "-i", str(scrim_png)])
+            cmd.extend(["-loop", "1", "-framerate", "30", "-i", str(card_png)])
             filter_complex = (
-                "[0:v]scale=1020:1360:force_original_aspect_ratio=decrease,setsar=1,fps=30[fg];"
-                "[1:v]scale=1080:1920,setsar=1[bg];"
+                f"[0:v]scale=1020:1360:force_original_aspect_ratio=decrease:flags=lanczos,"
+                f"setsar=1,fps=30{enhance_chain}[fg];"
+                "[1:v]scale=1080:1920:flags=lanczos,setsar=1[bg];"
                 "[bg][fg]overlay=(W-w)/2:(H-h)/2-70:shortest=1[comp];"
-                f"[comp][2:v]overlay=0:0:enable='gte(t,{cta_start:.2f})':shortest=1[v]"
+                f"[2:v]format=rgba,fade=t=in:st={cta_start:.2f}:d={fade_in_dur:.2f}:alpha=1{fade_out_filter}[scrim];"
+                f"[3:v]format=rgba,fade=t=in:st={cta_start:.2f}:d={fade_in_dur:.2f}:alpha=1{fade_out_filter}[card];"
+                f"[comp][scrim]overlay=0:H-h:enable='gte(t,{cta_start:.2f})':shortest=1[with_scrim];"
+                f"[with_scrim][card]overlay=x=(W-w)/2:y='{y_expr}':enable='gte(t,{cta_start:.2f})':shortest=1[v]"
             )
 
         cmd.extend(["-filter_complex", filter_complex, "-map", "[v]"])
         if meta.has_audio:
-            cmd.extend(["-map", "0:a?", "-c:a", "aac", "-b:a", "128k"])
+            cmd.extend(["-map", "0:a?", "-c:a", "aac", "-b:a", "160k"])
         else:
             cmd.append("-an")
 
+        crf = "17" if enhance_video else "20"
         cmd.extend(
             [
                 "-c:v",
                 "libx264",
                 "-preset",
                 "medium",
+                "-profile:v",
+                "high",
+                "-level",
+                "4.2",
                 "-crf",
-                "20",
+                crf,
                 "-pix_fmt",
                 "yuv420p",
+                "-color_primaries",
+                "bt709",
+                "-color_trc",
+                "bt709",
+                "-colorspace",
+                "bt709",
                 "-movflags",
                 "+faststart",
                 "-t",
@@ -554,6 +653,7 @@ def generate_post_bundle(
     publish_at: str = "",
     keyword: str = "CORVO",
     max_duration: float = 12.0,
+    enhance_video: bool = True,
     cover_image: Path | None = None,
     update_docs: bool = True,
     output_base: Path = OUTPUT_DIR,
@@ -575,16 +675,18 @@ def generate_post_bundle(
         episode_code=ep_code,
         keyword=keyword,
         max_duration=max_duration,
+        enhance_video=enhance_video,
     )
 
     if cover_image is not None and cover_image.exists():
-        img = Image.open(cover_image).convert("RGB")
-        min_side = min(img.width, img.height)
-        left = (img.width - min_side) // 2
-        top = (img.height - min_side) // 2
-        img.crop((left, top, left + min_side, top + min_side)).resize(
-            (1080, 1080), Image.Resampling.LANCZOS
-        ).save(cover_out, "JPEG", quality=92)
+        render_cover_image(
+            frame_path=cover_image,
+            output_path=cover_out,
+            episode_code=ep_code,
+            title=title,
+            category=category,
+            price=price,
+        )
     else:
         with tempfile.TemporaryDirectory() as tmpdir:
             raw_frame = extract_preview_frame(video_out, Path(tmpdir) / "frame.jpg")
@@ -650,111 +752,3 @@ def generate_post_bundle(
         meta_path=meta_out,
         docs_cover_path=docs_cover_path,
     )
-
-
-_NEXT_DATA_RE = re.compile(r'<script id="__NEXT_DATA__"[^>]*>(.*?)</script>', re.S)
-_EP_PREFIX_RE = re.compile(r"^\s*EP\.?\s*(\d+)\s*[-–:|]\s*(.+)$", re.IGNORECASE)
-
-
-def _normalize_text(text: str) -> str:
-    """Remove acentos e converte para minúsculas para classificação simples."""
-    decomposed = unicodedata.normalize("NFKD", text or "")
-    stripped = "".join(ch for ch in decomposed if not unicodedata.combining(ch))
-    return re.sub(r"\s+", " ", re.sub(r"[^\w\s]", " ", stripped.lower())).strip()
-
-
-def _infer_category_from_title(title: str) -> str:
-    """Classifica um título em tech, leitura ou decor."""
-    norm = _normalize_text(title)
-    if any(term in norm for term in ("luminaria leitura", "livro", "leitura", "kindle", "marca pagina", "estante")):
-        return "leitura"
-    if any(term in norm for term in ("teclado", "mouse", "headset", "suporte", "monitor", "estabilizador", "hub usb", "ssd", "mousepad")):
-        return "tech"
-    if any(term in norm for term in ("luminaria", "led", "luz", "abajur", "decor", "quadro", "umidificador", "organizador mesa")):
-        return "decor"
-    return "tech"
-
-
-def parse_linktree_html(html_text: str) -> list[dict[str, str]]:
-    """Extrai links públicos e miniaturas embutidos em uma página do Linktree."""
-    match = _NEXT_DATA_RE.search(html_text)
-    if not match:
-        raise RuntimeError("Não foi possível localizar dados públicos na página do Linktree.")
-
-    payload = json.loads(match.group(1))
-    raw_links = payload.get("props", {}).get("pageProps", {}).get("links", [])
-    results: list[dict[str, str]] = []
-    for item in raw_links:
-        url = str(item.get("url") or "").strip()
-        title = str(item.get("title") or "").strip()
-        if not url or not title:
-            continue
-        results.append(
-            {
-                "title": title,
-                "url": url,
-                "thumbnail": str(item.get("thumbnail") or "").strip(),
-            }
-        )
-    return results
-
-
-def import_from_linktree(
-    linktree_url: str,
-    docs_dir: Path = DOCS_DIR,
-    timeout: int = 20,
-) -> list[dict[str, Any]]:
-    """Importa links e capas públicas do Linktree direto para a vitrine em docs/."""
-    session = requests.Session()
-    session.headers.update({"User-Agent": "Mozilla/5.0"})
-    response = session.get(linktree_url, timeout=timeout)
-    response.raise_for_status()
-
-    items = parse_linktree_html(response.text)
-    covers_dir = docs_dir / "covers"
-    covers_dir.mkdir(parents=True, exist_ok=True)
-    links_path = docs_dir / "links.json"
-
-    imported: list[dict[str, Any]] = []
-    total = len(items)
-    for idx, item in enumerate(items):
-        raw_title = item["title"]
-        ep_match = _EP_PREFIX_RE.match(raw_title)
-        if ep_match:
-            ep_num = int(ep_match.group(1))
-            clean_title = ep_match.group(2).strip()
-        else:
-            ep_num = total - idx
-            clean_title = raw_title
-
-        ep_code = f"#{ep_num:02d}"
-        category = _infer_category_from_title(clean_title)
-        cover_rel = ""
-        thumb_url = item["thumbnail"]
-        if thumb_url:
-            cover_dest = covers_dir / f"ep-{ep_num:02d}.jpg"
-            img_resp = session.get(thumb_url, timeout=timeout)
-            img_resp.raise_for_status()
-            cover_dest.write_bytes(img_resp.content)
-            cover_rel = f"covers/ep-{ep_num:02d}.jpg"
-
-        upsert_vitrine_entry(
-            links_path,
-            ep=ep_num,
-            episode_code=ep_code,
-            title=clean_title,
-            category=category,
-            url=item["url"],
-            cover_rel_path=cover_rel,
-        )
-        imported.append(
-            {
-                "ep": ep_num,
-                "code": ep_code,
-                "title": clean_title,
-                "category": category,
-                "url": item["url"],
-                "cover": cover_rel,
-            }
-        )
-    return imported

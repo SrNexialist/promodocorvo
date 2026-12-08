@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Estúdio Promos do Corvo</title>
+  <link rel="icon" type="image/png" href="/vitrine/assets/logo.png" />
+  <link rel="stylesheet" href="/studio/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <img src="/vitrine/assets/logo.png" alt="Logo" class="brand-logo" />
+      <div>
+        <h1>Estúdio Promos do Corvo</h1>
+        <p>Crie Reels 9:16, capas, legendas e atualize a vitrine sem terminal</p>
+      </div>
+    </div>
+    <div class="topbar-actions">
+      <a class="btn btn-outline" href="/vitrine/" target="_blank" rel="noopener">Ver Vitrine Local</a>
+      <button id="publishTopBtn" class="btn btn-ember" type="button">Publicar no GitHub</button>
+    </div>
+  </header>
+
+  <main class="layout">
+    <section class="panel">
+      <h2>Novo Episódio</h2>
+      <form id="generateForm" class="form">
+        <div class="row two">
+          <label>
+            <span>Número do Episódio</span>
+            <input id="epInput" name="ep" type="number" min="1" required />
+          </label>
+          <label>
+            <span>Categoria</span>
+            <select name="category">
+              <option value="tech">Tech</option>
+              <option value="decor">Décor &amp; Cozy</option>
+              <option value="leitura">Leitura</option>
+            </select>
+          </label>
+        </div>
+
+        <label>
+          <span>Título do produto</span>
+          <input name="title" type="text" placeholder="Ex.: Luminária Magnética com Sensor USB" required />
+        </label>
+
+        <div class="row two">
+          <label>
+            <span>Link de afiliado (Shopee / loja)</span>
+            <input name="link" type="url" placeholder="https://s.shopee.com.br/..." required />
+          </label>
+          <label>
+            <span>Preço (opcional)</span>
+            <input name="price" type="text" placeholder="R$ 49,90" />
+          </label>
+        </div>
+
+        <label>
+          <span>Gancho / Descrição curta da legenda</span>
+          <textarea name="hook" rows="3" placeholder="Ex.: Iluminação automática sem fios para setup, corredor ou guarda-roupa." required></textarea>
+        </label>
+
+        <div class="row two">
+          <label class="file-field">
+            <span>Vídeo bruto (.mp4 / .mov) *</span>
+            <input name="video" type="file" accept="video/*" required />
+          </label>
+          <label class="file-field">
+            <span>Capa pronta (opcional — Google Flow)</span>
+            <input name="cover" type="file" accept="image/*" />
+          </label>
+        </div>
+
+        <div class="row three">
+          <label>
+            <span>Duração máx. (s)</span>
+            <input name="max_duration" type="number" min="0" step="0.5" value="12" />
+          </label>
+          <label>
+            <span>Palavra-chave</span>
+            <input name="keyword" type="text" value="CORVO" />
+          </label>
+          <label>
+            <span>Liberar na vitrine em (opcional)</span>
+            <input name="publish_at" type="datetime-local" />
+          </label>
+        </div>
+
+        <div class="checks">
+          <label class="check">
+            <input name="enhance_video" type="checkbox" checked />
+            <span>Melhorar qualidade do vídeo (nitidez + cor + anti-ruído)</span>
+          </label>
+          <label class="check">
+            <input name="update_docs" type="checkbox" checked />
+            <span>Adicionar na minha página de links (vitrine)</span>
+          </label>
+          <label class="check">
+            <input name="auto_push" type="checkbox" />
+            <span>Publicar a vitrine no ar automaticamente</span>
+          </label>
+        </div>
+
+        <button id="submitBtn" class="btn btn-ember btn-large" type="submit">
+          Gerar Reel + Capa + Legenda
+        </button>
+      </form>
+      <div id="statusBox" class="status hidden"></div>
+    </section>
+
+    <section class="sidebar">
+      <div id="resultPanel" class="panel hidden">
+        <div class="panel-head">
+          <h2 id="resultTitle">Resultado pronto</h2>
+          <button id="openFolderBtn" class="btn btn-outline btn-sm" type="button">Abrir pasta</button>
+        </div>
+        <div class="preview-grid">
+          <div>
+            <small>Reel 9:16</small>
+            <video id="resultVideo" controls playsinline></video>
+          </div>
+          <div>
+            <small>Capa 1:1</small>
+            <img id="resultCover" alt="Capa gerada" />
+          </div>
+        </div>
+        <label class="caption-wrap">
+          <span>Legenda pronta</span>
+          <textarea id="resultCaption" rows="6" readonly></textarea>
+        </label>
+        <button id="copyCaptionBtn" class="btn btn-ember" type="button">Copiar Legenda</button>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <h2>Ferramentas Rápidas</h2>
+        </div>
+        <div class="tool-block">
+          <p class="muted">Prompt padrão para gerar capas no Google Flow (mesa de madeira + golden hour):</p>
+          <button id="copyPromptBtn" class="btn btn-outline" type="button">Copiar Prompt Mesa + Golden Hour</button>
+        </div>
+        <div id="toolLog" class="log hidden"></div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <h2>Episódios na Vitrine</h2>
+          <span id="countBadge" class="pill">0</span>
+        </div>
+        <div id="itemsList" class="items-list"></div>
+      </div>
+    </section>
+  </main>
+
+  <script src="/studio/app.js"></script>
+</body>
+</html>

@@ -6,6 +6,9 @@
 
   let allItems = [];
   let activeCategory = "all";
+  const urlParams = new URLSearchParams(window.location.search);
+  const highlightedEpRaw = (urlParams.get("ep") || window.location.hash || "").replace(/\D/g, "");
+  const highlightedEp = highlightedEpRaw ? parseInt(highlightedEpRaw, 10) : null;
 
   function isReleased(item) {
     if (!item.publish_at) return true;
@@ -21,9 +24,9 @@
       .replace(/[\u0300-\u036f]/g, "");
   }
 
-  function buildCard(item) {
+  function buildCard(item, isFeatured) {
     const card = document.createElement("article");
-    card.className = "card";
+    card.className = isFeatured ? "card card-featured" : "card";
 
     if (item.cover) {
       const img = document.createElement("img");
@@ -87,8 +90,19 @@
     });
 
     grid.innerHTML = "";
-    visible.forEach((item) => grid.appendChild(buildCard(item)));
-    emptyState.classList.toggle("hidden", visible.length > 0);
+    const ordered = [...visible];
+    if (highlightedEp !== null) {
+      ordered.sort((a, b) => {
+        const aHit = Number(a.ep) === highlightedEp ? 1 : 0;
+        const bHit = Number(b.ep) === highlightedEp ? 1 : 0;
+        return bHit - aHit;
+      });
+    }
+    ordered.forEach((item) => {
+      const isFeatured = highlightedEp !== null && Number(item.ep) === highlightedEp;
+      grid.appendChild(buildCard(item, isFeatured));
+    });
+    emptyState.classList.toggle("hidden", ordered.length > 0);
   }
 
   chipsContainer.addEventListener("click", (event) => {

@@ -6,23 +6,18 @@ import argparse
 import sys
 from pathlib import Path
 
-from src.reel_generator import generate_post_bundle, import_from_linktree
+from src.reel_generator import generate_post_bundle
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(
         description="Gera Reel 9:16, capa da vitrine, legenda e atualiza o Link na Bio do Promos do Corvo."
     )
-    parser.add_argument(
-        "--import-linktree",
-        default="",
-        help="URL pública do Linktree para importar todos os episódios e capas direto para docs/.",
-    )
-    parser.add_argument("--video", type=Path, help="Caminho do vídeo bruto.")
-    parser.add_argument("--ep", help="Número do episódio (ex.: 5 ou #05).")
-    parser.add_argument("--title", help="Nome curto do produto.")
-    parser.add_argument("--hook", help="Texto de gancho/descrição da legenda.")
-    parser.add_argument("--link", help="Link de afiliado Shopee (ou URL de destino).")
+    parser.add_argument("--video", required=True, type=Path, help="Caminho do vídeo bruto.")
+    parser.add_argument("--ep", required=True, help="Número do episódio (ex.: 5 ou #05).")
+    parser.add_argument("--title", required=True, help="Nome curto do produto.")
+    parser.add_argument("--hook", required=True, help="Texto de gancho/descrição da legenda.")
+    parser.add_argument("--link", required=True, help="Link de afiliado Shopee (ou URL de destino).")
     parser.add_argument(
         "--category",
         default="tech",
@@ -53,32 +48,16 @@ def main() -> int:
         help="Imagem pronta opcional (ex.: gerada no Google Flow) para usar como capa 1:1.",
     )
     parser.add_argument(
+        "--no-enhance",
+        action="store_true",
+        help="Desativa melhoria automática de nitidez, cor e anti-ruído no vídeo.",
+    )
+    parser.add_argument(
         "--no-vitrine",
         action="store_true",
         help="Gera apenas os arquivos em output/ sem atualizar docs/links.json.",
     )
     args = parser.parse_args()
-
-    if args.import_linktree:
-        imported = import_from_linktree(args.import_linktree)
-        print(f"Importados {len(imported)} itens do Linktree para a vitrine:")
-        for item in imported:
-            print(f"- {item['code']} [{item['category']}] {item['title']} -> {item['url']}")
-        return 0
-
-    missing = [
-        flag
-        for flag, val in (
-            ("--video", args.video),
-            ("--ep", args.ep),
-            ("--title", args.title),
-            ("--hook", args.hook),
-            ("--link", args.link),
-        )
-        if not val
-    ]
-    if missing:
-        parser.error(f"Os seguintes argumentos são obrigatórios: {', '.join(missing)}")
 
     if not args.video.exists():
         print(f"Erro: vídeo não encontrado em {args.video}", file=sys.stderr)
@@ -95,6 +74,7 @@ def main() -> int:
         publish_at=args.publish_at,
         keyword=args.keyword,
         max_duration=args.max_duration,
+        enhance_video=not args.no_enhance,
         cover_image=args.cover,
         update_docs=not args.no_vitrine,
     )
