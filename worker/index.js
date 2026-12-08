@@ -21,7 +21,22 @@ const DEFAULTS = {
   REPLY_PUBLIC_COMMENT: "true",
   GRAPH_API_VERSION: "v22.0",
   TELEGRAM_URL: "https://t.me/promosdocorvo",
+  IG_USER_ID: "17841468531352436",
 };
+
+function getApiBase(accessToken, apiVersion) {
+  const host = String(accessToken || "").startsWith("EAA")
+    ? "https://graph.facebook.com"
+    : "https://graph.instagram.com";
+  return `${host}/${apiVersion}`;
+}
+
+function getMessageTargetId(accessToken, igUserId) {
+  if (String(accessToken || "").startsWith("EAA")) {
+    return igUserId || DEFAULTS.IG_USER_ID;
+  }
+  return "me";
+}
 
 // Variações sorteadas automaticamente nas respostas públicas aos comentários
 const PUBLIC_COMMENT_REPLIES = [
@@ -118,7 +133,8 @@ async function verifyMetaSignature(rawBodyBytes, signatureHeader, appSecret) {
 
 async function fetchMediaCaption(mediaId, accessToken, apiVersion) {
   if (!mediaId || !accessToken) return "";
-  const url = `https://graph.instagram.com/${apiVersion}/${encodeURIComponent(mediaId)}?fields=caption,permalink`;
+  const apiBase = getApiBase(accessToken, apiVersion);
+  const url = `${apiBase}/${encodeURIComponent(mediaId)}?fields=caption,permalink`;
   const resp = await fetch(url, {
     headers: { Authorization: `Bearer ${accessToken}` },
   });
@@ -254,8 +270,17 @@ function buildFallbackText(item, vitrineBaseUrl, telegramUrl) {
   return `${DELIVERY_TITLE}\n\nVitrine do Corvo: ${cleanBase}/\nTelegram: ${telegramUrl}`;
 }
 
-async function sendInstagramMessage(recipient, messageBody, accessToken, apiVersion, fallbackText = "") {
-  const url = `https://graph.instagram.com/${apiVersion}/me/messages`;
+async function sendInstagramMessage(
+  recipient,
+  messageBody,
+  accessToken,
+  apiVersion,
+  igUserId,
+  fallbackText = "",
+) {
+  const apiBase = getApiBase(accessToken, apiVersion);
+  const targetId = getMessageTargetId(accessToken, igUserId);
+  const url = `${apiBase}/${encodeURIComponent(targetId)}/messages`;
   const resp = await fetch(url, {
     method: "POST",
     headers: {
@@ -291,7 +316,8 @@ async function sendInstagramMessage(recipient, messageBody, accessToken, apiVers
 }
 
 async function replyPublicComment(commentId, message, accessToken, apiVersion) {
-  const url = `https://graph.instagram.com/${apiVersion}/${encodeURIComponent(commentId)}/replies`;
+  const apiBase = getApiBase(accessToken, apiVersion);
+  const url = `${apiBase}/${encodeURIComponent(commentId)}/replies`;
   const resp = await fetch(url, {
     method: "POST",
     headers: {
@@ -318,6 +344,7 @@ async function processCommentChange(entryId, changeValue, env) {
   const fromId = String((changeValue.from && changeValue.from.id) || "").trim();
   const fromUsername = normalizeText((changeValue.from && changeValue.from.username) || "");
   const botUsername = normalizeText(getCfg(env, "BOT_USERNAME"));
+  const igUserId = String(entryId || getCfg(env, "IG_USER_ID")).trim();
 
   if (!commentId || !commentText) return;
   if (fromId && entryId && fromId === String(entryId)) return;
@@ -350,6 +377,7 @@ async function processCommentChange(entryId, changeValue, env) {
     welcomeMsg,
     accessToken,
     apiVersion,
+    igUserId,
     fallbackText,
   );
 
@@ -358,7 +386,7 @@ async function processCommentChange(entryId, changeValue, env) {
   }
 }
 
-async function deliverEpisodeBySender(senderId, epNumber, env) {
+async function deliverEpisodeBySender(senderId, epNumber, igUserId, env) {
   const accessToken = (env.INSTAGRAM_ACCESS_TOKEN || "").trim();
   if (!accessToken || !senderId) return;
 
@@ -374,11 +402,19 @@ async function deliverEpisodeBySender(senderId, epNumber, env) {
 
   const deliveryMsg = buildDeliveryMessage(matchedItem, vitrineBaseUrl, telegramUrl);
   const fallbackText = buildFallbackText(matchedItem, vitrineBaseUrl, telegramUrl);
-  await sendInstagramMessage({ id: senderId }, deliveryMsg, accessToken, apiVersion, fallbackText);
+  await sendInstagramMessage(
+    { id: senderId },
+    deliveryMsg,
+    accessToken,
+    apiVersion,
+    igUserId,
+    fallbackText,
+  );
 }
 
-async function processDirectMessage(messagingEvent, env) {
+async function processDirectMessage(entryId, messagingEvent, env) {
   const senderId = String((messagingEvent.sender && messagingEvent.sender.id) || "").trim();
+  const igUserId = String(entryId || getCfg(env, "IG_USER_ID")).trim();
   if (!senderId) return;
 
   // Etapa 2: clique no botão "Segui! pode mandar!" (messaging_postbacks)
@@ -386,7 +422,7 @@ async function processDirectMessage(messagingEvent, env) {
     const payload = String(messagingEvent.postback.payload);
     if (payload.startsWith("SEND_EP:")) {
       const epNum = parseInt(payload.slice("SEND_EP:".length), 10);
-      await deliverEpisodeBySender(senderId, Number.isNaN(epNum) ? null : epNum, env);
+      await deliverEpisodeBySender(senderId, Number.isNaN(epNum) ? null : epNum, igUserId, env);
     }
     return;
   }
@@ -401,7 +437,7 @@ async function processDirectMessage(messagingEvent, env) {
   if (!matchesTrigger(text, keyword)) return;
 
   const epNumber = extractEpisodeNumber(text);
-  await deliverEpisodeBySender(senderId, epNumber, env);
+  await deliverEpisodeBySender(senderId, epNumber, igUserId, env);
 }
 
 async function handleWebhookPayload(payload, env) {
@@ -421,7 +457,7 @@ async function handleWebhookPayload(payload, env) {
     if (Array.isArray(entry.messaging)) {
       for (const event of entry.messaging) {
         if (event && (event.message || event.postback)) {
-          tasks.push(processDirectMessage(event, env));
+          tasks.push(processDirectMessage(entry.id, event, env));
         }
       }
     }
