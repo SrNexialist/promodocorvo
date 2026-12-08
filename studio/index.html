@@ -17,12 +17,16 @@
       </div>
     </div>
     <div class="topbar-actions">
+      <div class="tab-switch" role="tablist" aria-label="Modos do Estúdio">
+        <button id="tabStudioBtn" class="tab-btn active" type="button" role="tab" aria-selected="true">Estúdio</button>
+        <button id="tabRadarBtn" class="tab-btn" type="button" role="tab" aria-selected="false">Radar de Vídeos</button>
+      </div>
       <a class="btn btn-outline" href="/vitrine/" target="_blank" rel="noopener">Ver Vitrine Local</a>
       <button id="publishTopBtn" class="btn btn-ember" type="button">Publicar no GitHub</button>
     </div>
   </header>
 
-  <main class="layout">
+  <main id="studioView" class="layout">
     <section class="panel">
       <h2>Novo Episódio</h2>
       <form id="generateForm" class="form">
@@ -65,7 +69,12 @@
         <div class="row two">
           <label class="file-field">
             <span>Vídeo bruto (.mp4 / .mov) *</span>
-            <input name="video" type="file" accept="video/*" required />
+            <input id="videoFileInput" name="video" type="file" accept="video/*" required />
+            <input id="radarVideoPathInput" name="radar_video_path" type="hidden" value="" />
+            <div id="importedVideoChip" class="imported-chip hidden">
+              <span id="importedVideoText"></span>
+              <button id="clearImportedVideoBtn" class="btn btn-outline btn-sm" type="button">Trocar</button>
+            </div>
           </label>
           <label class="file-field">
             <span>Capa pronta (opcional — Google Flow)</span>
@@ -152,6 +161,70 @@
         <div id="itemsList" class="items-list"></div>
       </div>
     </section>
+  </main>
+
+  <main id="radarView" class="radar-layout hidden">
+    <section class="panel">
+      <div class="panel-head">
+        <div>
+          <h2>Radar de Vídeos &amp; Comissões</h2>
+          <p class="muted">Garimpa achados com alta comissão e vídeo .mp4 oficial pronto para virar Reel.</p>
+        </div>
+        <div id="radarSourcesBadges" class="source-badges"></div>
+      </div>
+
+      <form id="radarForm" class="radar-filters">
+        <label>
+          <span>Fonte</span>
+          <select id="radarSource" name="source">
+            <option value="aliexpress">AliExpress (API ativa)</option>
+            <option value="shopee">Shopee</option>
+          </select>
+        </label>
+        <label>
+          <span>Nicho</span>
+          <select id="radarNiche" name="niche">
+            <option value="all">Todos os nichos</option>
+            <option value="tech">Tech &amp; Setup</option>
+            <option value="decor">Décor &amp; Cozy</option>
+            <option value="leitura">Leitura</option>
+          </select>
+        </label>
+        <label>
+          <span>Palavra-chave (opcional)</span>
+          <input id="radarKeyword" name="keyword" type="text" placeholder="Ex.: luminaria sensor, teclado..." />
+        </label>
+        <label>
+          <span>Comissão mín.</span>
+          <select id="radarMinComm" name="min_commission">
+            <option value="0">Qualquer %</option>
+            <option value="5" selected>5%+</option>
+            <option value="7">7%+</option>
+            <option value="10">10%+</option>
+          </select>
+        </label>
+        <label>
+          <span>Ordenar por</span>
+          <select id="radarSort" name="sort_by">
+            <option value="score">Melhor equilíbrio</option>
+            <option value="commission">Maior comissão %</option>
+            <option value="sales">Mais vendidos</option>
+            <option value="price_asc">Menor preço</option>
+          </select>
+        </label>
+        <div class="radar-filter-actions">
+          <label class="check">
+            <input id="radarOnlyVideo" name="only_with_video" type="checkbox" checked />
+            <span>Só com vídeo .mp4</span>
+          </label>
+          <button id="radarSearchBtn" class="btn btn-ember" type="submit">Garimpar agora</button>
+        </div>
+      </form>
+
+      <div id="radarStatus" class="status hidden"></div>
+    </section>
+
+    <section id="radarGrid" class="radar-grid"></section>
   </main>
 
   <div id="editModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="editModalTitle">

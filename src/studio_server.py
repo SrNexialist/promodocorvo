@@ -25,6 +25,13 @@ from src.reel_generator import (
     OUTPUT_DIR,
     generate_post_bundle,
 )
+from src.video_radar import (
+    RADAR_CACHE_DIR,
+    VideoRadarError,
+    download_radar_video,
+    get_radar_sources_status,
+    search_video_radar,
+)
 
 STUDIO_DIR = BASE_DIR / "studio"
 
@@ -276,6 +283,10 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
             self._send_json(load_vitrine_state(DOCS_DIR))
             return
 
+        if req_path == "/api/radar/status":
+            self._send_json(get_radar_sources_status())
+            return
+
         if req_path in {"/", "/index.html"}:
             self._send_file(STUDIO_DIR / "index.html")
             return
@@ -322,6 +333,12 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
             if req_path == "/api/open-folder":
                 self._handle_open_folder()
                 return
+            if req_path == "/api/radar/search":
+                self._handle_radar_search()
+                return
+            if req_path == "/api/radar/download-video":
+                self._handle_radar_download()
+                return
             self._send_json({"ok": False, "error": "Rota desconhecida."}, HTTPStatus.NOT_FOUND)
         except Exception as exc:
             traceback.print_exc()
@@ -332,8 +349,18 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
         fields, files = parse_multipart_form(content_type, self._read_body())
 
         video_entry = files.get("video")
-        if not video_entry or not video_entry[1]:
-            self._send_json({"ok": False, "error": "Selecione um arquivo de vídeo (.mp4/.mov)."}, HTTPStatus.BAD_REQUEST)
+        radar_video_rel = fields.get("radar_video_path", "").strip()
+        cached_video_path: Path | None = None
+        if not (video_entry and video_entry[1]) and radar_video_rel:
+            resolved_cached = _safe_resolve(OUTPUT_DIR, radar_video_rel)
+            if resolved_cached and resolved_cached.exists() and resolved_cached.is_file():
+                cached_video_path = resolved_cached
+
+        if not (video_entry and video_entry[1]) and cached_video_path is None:
+            self._send_json(
+                {"ok": False, "error": "Selecione um arquivo de vídeo (.mp4/.mov) ou importe um vídeo pelo Radar."},
+                HTTPStatus.BAD_REQUEST,
+            )
             return
 
         ep = fields.get("ep", "").strip()
@@ -359,9 +386,13 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
 
         with tempfile.TemporaryDirectory() as tmpdir:
             tmp = Path(tmpdir)
-            vid_ext = Path(video_entry[0]).suffix or ".mp4"
-            temp_video = tmp / f"input{vid_ext}"
-            temp_video.write_bytes(video_entry[1])
+            if video_entry and video_entry[1]:
+                vid_ext = Path(video_entry[0]).suffix or ".mp4"
+                input_video_path = tmp / f"input{vid_ext}"
+                input_video_path.write_bytes(video_entry[1])
+            else:
+                assert cached_video_path is not None
+                input_video_path = cached_video_path
 
             temp_cover: Path | None = None
             cover_entry = files.get("cover")
@@ -371,7 +402,7 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
                 temp_cover.write_bytes(cover_entry[1])
 
             bundle = generate_post_bundle(
-                input_video=temp_video,
+                input_video=input_video_path,
                 episode=ep,
                 title=title,
                 hook=hook,
@@ -482,6 +513,61 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
         if hasattr(os, "startfile"):
             os.startfile(str(target))
         self._send_json({"ok": True})
+
+    def _handle_radar_search(self) -> None:
+        payload = json.loads(self._read_body().decode("utf-8") or "{}")
+        source = str(payload.get("source") or "aliexpress").strip()
+        niche = str(payload.get("niche") or "all").strip()
+        keyword = str(payload.get("keyword") or "").strip()
+        only_with_video = bool(payload.get("only_with_video", True))
+        min_commission = float(payload.get("min_commission", 5.0) or 0.0)
+        min_sales = int(payload.get("min_sales", 20) or 0)
+        min_rating = float(payload.get("min_rating", 4.3) or 0.0)
+        sort_by = str(payload.get("sort_by") or "score").strip()
+        limit = int(payload.get("limit", 24) or 24)
+
+        vitrine_items = load_vitrine_state(DOCS_DIR).get("items", [])
+        existing_urls = {str(item.get("url") or "").strip() for item in vitrine_items if item.get("url")}
+
+        try:
+            data = search_video_radar(
+                source=source,
+                niche=niche,
+                keyword=keyword,
+                only_with_video=only_with_video,
+                min_commission=min_commission,
+                min_sales=min_sales,
+                min_rating=min_rating,
+                sort_by=sort_by,
+                limit=limit,
+                existing_urls=existing_urls,
+            )
+            self._send_json(data)
+        except VideoRadarError as exc:
+            self._send_json({"ok": False, "error": str(exc)}, HTTPStatus.BAD_REQUEST)
+
+    def _handle_radar_download(self) -> None:
+        payload = json.loads(self._read_body().decode("utf-8") or "{}")
+        video_url = str(payload.get("video_url") or "").strip()
+        product_id = str(payload.get("product_id") or "video").strip()
+        if not video_url:
+            self._send_json({"ok": False, "error": "URL do vídeo ausente."}, HTTPStatus.BAD_REQUEST)
+            return
+
+        try:
+            dest = download_radar_video(video_url, product_id, cache_dir=RADAR_CACHE_DIR)
+            rel_path = dest.relative_to(OUTPUT_DIR).as_posix()
+            self._send_json(
+                {
+                    "ok": True,
+                    "radar_video_path": rel_path,
+                    "video_url": f"/media/output/{rel_path}",
+                    "size_bytes": dest.stat().st_size,
+                    "filename": dest.name,
+                }
+            )
+        except VideoRadarError as exc:
+            self._send_json({"ok": False, "error": str(exc)}, HTTPStatus.BAD_REQUEST)
 
 
 def start_studio_server(host: str = "127.0.0.1", port: int = 8765, open_browser: bool = True) -> None:
