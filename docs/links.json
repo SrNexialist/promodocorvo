@@ -1,8 +1,63 @@
 {
   "brand": "Promos do Corvo",
   "handle": "@promo.corvo",
-  "updated_at": "2026-12-08T14:44:12-03:00",
+  "updated_at": "2026-12-08T19:34:24-03:00",
   "items": [
+    {
+      "ep": 11,
+      "code": "#11",
+      "title": "Luminária de Mesa LED Articulada",
+      "category": "Décor & Cozy",
+      "price": "",
+      "url": "https://s.shopee.com.br/907OX1zJLn",
+      "cover": "covers/ep-11.jpg",
+      "publish_at": "2026-12-13T12:00:00-03:00",
+      "updated_at": "2026-12-08T19:27:57-03:00"
+    },
+    {
+      "ep": 10,
+      "code": "#10",
+      "title": "Barra de Luz LED para Monitor",
+      "category": "Tech",
+      "price": "",
+      "url": "https://s.click.aliexpress.com/e/_c3nnfo6D",
+      "cover": "covers/ep-10.jpg",
+      "publish_at": "2026-12-12T19:00:00-03:00",
+      "updated_at": "2026-12-08T19:34:24-03:00"
+    },
+    {
+      "ep": 9,
+      "code": "#09",
+      "title": "Zealot S32 Pro Caixa de Som Bluetooth",
+      "category": "Tech",
+      "price": "",
+      "url": "https://s.shopee.com.br/2qWlBpRsGJ",
+      "cover": "covers/ep-09.jpg",
+      "publish_at": "2026-12-12T12:00:00-03:00",
+      "updated_at": "2026-12-08T19:27:09-03:00"
+    },
+    {
+      "ep": 8,
+      "code": "#08",
+      "title": "Cortina de LED Inteligente RGB c/ App",
+      "category": "Décor & Cozy",
+      "price": "",
+      "url": "https://s.shopee.com.br/3LT1mo2pzV",
+      "cover": "covers/ep-08.jpg",
+      "publish_at": "2026-12-11T19:00:00-03:00",
+      "updated_at": "2026-12-08T19:26:40-03:00"
+    },
+    {
+      "ep": 7,
+      "code": "#07",
+      "title": "Escova de Limpeza Elétrica 9 em 1 Sem Fio",
+      "category": "Décor & Cozy",
+      "price": "",
+      "url": "https://s.shopee.com.br/5VXWMsA1wn",
+      "cover": "covers/ep-07.jpg",
+      "publish_at": "2026-12-11T12:00:00-03:00",
+      "updated_at": "2026-12-08T19:26:15-03:00"
+    },
     {
       "ep": 6,
       "code": "#06",
