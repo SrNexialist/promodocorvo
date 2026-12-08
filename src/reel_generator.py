@@ -196,63 +196,63 @@ def _make_circular_logo(size: int) -> Image.Image | None:
     return result
 
 
-def render_cta_card_png(
-    output_path: Path,
+def _clamp01(value: float) -> float:
+    return max(0.0, min(1.0, value))
+
+
+def _ease_out_quart(t: float) -> float:
+    x = _clamp01(t)
+    return 1.0 - ((1.0 - x) ** 4)
+
+
+def _ease_in_cubic(t: float) -> float:
+    x = _clamp01(t)
+    return x ** 3
+
+
+def _scale_alpha(image: Image.Image, factor: float) -> Image.Image:
+    """Multiplica o canal alpha de uma imagem RGBA por factor (0.0 a 1.0)."""
+    f = _clamp01(factor)
+    if f >= 0.999:
+        return image
+    if f <= 0.001:
+        return Image.new("RGBA", image.size, (0, 0, 0, 0))
+    out = image.copy()
+    alpha = out.getchannel("A").point(lambda a: int(a * f))
+    out.putalpha(alpha)
+    return out
+
+
+def _build_cta_content_layer(
+    canvas_w: int,
+    canvas_h: int,
+    pad_x: int,
+    pad_y: int,
+    pill_w: int,
+    pill_h: int,
     episode_code: str,
-    keyword: str = "CORVO",
-) -> Path:
-    """Cria sprite RGBA compacto do card CTA com sombra suave e brilho âmbar."""
-    canvas_w, canvas_h = 980, 236
-    pad_x, pad_y = 40, 42
-    pill_w, pill_h = 900, 148
-
-    canvas = Image.new("RGBA", (canvas_w, canvas_h), (0, 0, 0, 0))
-
-    # Sombra projetada suave para destaque em qualquer vídeo
-    shadow_layer = Image.new("RGBA", (canvas_w, canvas_h), (0, 0, 0, 0))
-    shadow_draw = ImageDraw.Draw(shadow_layer)
-    shadow_draw.rounded_rectangle(
-        (pad_x, pad_y + 10, pad_x + pill_w, pad_y + pill_h + 10),
-        radius=36,
-        fill=(0, 0, 0, 185),
-    )
-    shadow_layer = shadow_layer.filter(ImageFilter.GaussianBlur(18))
-    canvas = Image.alpha_composite(canvas, shadow_layer)
-
-    # Brilho âmbar suave no canto direito (atrás do selo #EP)
+    keyword: str,
+) -> Image.Image:
+    """Pré-renderiza os elementos internos do card (logo, texto e selo #EP)."""
+    layer = Image.new("RGBA", (canvas_w, canvas_h), (0, 0, 0, 0))
     badge_font = _load_font(36, bold=True)
-    measure_draw = ImageDraw.Draw(canvas)
-    tb = measure_draw.textbbox((0, 0), episode_code, font=badge_font)
+    measure = ImageDraw.Draw(layer)
+    tb = measure.textbbox((0, 0), episode_code, font=badge_font)
     bw = (tb[2] - tb[0]) + 46
     bh = 68
     bx = pad_x + pill_w - bw - 26
     by = pad_y + (pill_h - bh) // 2
 
-    glow_layer = Image.new("RGBA", (canvas_w, canvas_h), (0, 0, 0, 0))
-    glow_draw = ImageDraw.Draw(glow_layer)
+    # Brilho âmbar sutil atrás do selo #EP
+    glow = Image.new("RGBA", (canvas_w, canvas_h), (0, 0, 0, 0))
+    glow_draw = ImageDraw.Draw(glow)
     glow_draw.rounded_rectangle(
         (bx - 10, by - 10, bx + bw + 10, by + bh + 10),
         radius=26,
-        fill=(*THEME["ember"], 125),
+        fill=(*THEME["ember"], 115),
     )
-    glow_layer = glow_layer.filter(ImageFilter.GaussianBlur(16))
-
-    # Corpo principal do card (fundo escuro translúcido + borda dupla bronze)
-    card_layer = Image.new("RGBA", (canvas_w, canvas_h), (0, 0, 0, 0))
-    draw = ImageDraw.Draw(card_layer)
-    draw.rounded_rectangle(
-        (pad_x, pad_y, pad_x + pill_w, pad_y + pill_h),
-        radius=36,
-        fill=(*THEME["bg_dark"], 236),
-        outline=(*THEME["bronze"], 230),
-        width=3,
-    )
-    draw.rounded_rectangle(
-        (pad_x + 6, pad_y + 6, pad_x + pill_w - 6, pad_y + pill_h - 6),
-        radius=31,
-        outline=(*THEME["bronze"], 85),
-        width=1,
-    )
+    layer = Image.alpha_composite(layer, glow.filter(ImageFilter.GaussianBlur(14)))
+    draw = ImageDraw.Draw(layer)
 
     # Faixa de acento lateral em brasa
     draw.rounded_rectangle(
@@ -261,14 +261,10 @@ def render_cta_card_png(
         fill=(*THEME["ember"], 245),
     )
 
-    canvas = Image.alpha_composite(canvas, card_layer)
-    canvas = Image.alpha_composite(canvas, glow_layer)
-    draw = ImageDraw.Draw(canvas)
-
     logo = _make_circular_logo(94)
     text_left = pad_x + 42
     if logo is not None:
-        canvas.alpha_composite(logo, (pad_x + 32, pad_y + (pill_h - 94) // 2))
+        layer.alpha_composite(logo, (pad_x + 32, pad_y + (pill_h - 94) // 2))
         text_left = pad_x + 144
 
     font_main = _load_font(38, bold=True)
@@ -279,7 +275,6 @@ def render_cta_card_png(
     draw.text((text_left, pad_y + 28), cta_line, font=font_main, fill=(*THEME["parchment"], 255))
     draw.text((text_left, pad_y + 82), sub_line, font=font_sub, fill=(*THEME["muted"], 255))
 
-    # Selo #EP em destaque
     draw.rounded_rectangle(
         (bx, by, bx + bw, by + bh),
         radius=20,
@@ -288,10 +283,135 @@ def render_cta_card_png(
         width=2,
     )
     draw.text((bx + 23, by + 13), episode_code, font=badge_font, fill=(255, 250, 245, 255))
+    return layer
 
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-    canvas.save(output_path, "PNG")
-    return output_path
+
+def render_cta_animation_frames(
+    frames_dir: Path,
+    episode_code: str,
+    keyword: str = "CORVO",
+    duration: float = 3.5,
+    fps: int = 30,
+) -> int:
+    """Gera sequência PNG RGBA suave: expande do centro -> estabiliza com sheen -> recolhe."""
+    frames_dir.mkdir(parents=True, exist_ok=True)
+    canvas_w, canvas_h = 980, 236
+    pad_x, pad_y = 40, 42
+    full_w, pill_h = 900, 148
+    min_w = 160
+    center_x = canvas_w // 2
+
+    total_frames = max(18, int(round(duration * fps)))
+    open_dur = min(0.58, duration * 0.25)
+    close_dur = min(0.48, duration * 0.22) if duration >= 1.4 else 0.0
+    close_start = max(open_dur + 0.2, duration - close_dur)
+    sheen_start = open_dur + 0.45
+    sheen_dur = 0.72
+
+    content_full = _build_cta_content_layer(
+        canvas_w, canvas_h, pad_x, pad_y, full_w, pill_h, episode_code, keyword
+    )
+
+    # Pré-renderiza o estado estável completo (usado em todo o meio sem recalcular)
+    def _compose_pill(cur_w: int, shell_alpha: float, content_alpha: float, sheen_pos: float | None) -> Image.Image:
+        half_w = max(min_w // 2, cur_w // 2)
+        x0 = center_x - half_w
+        x1 = center_x + half_w
+        y0 = pad_y
+        y1 = pad_y + pill_h
+        radius = min(36, (x1 - x0) // 2)
+
+        frame = Image.new("RGBA", (canvas_w, canvas_h), (0, 0, 0, 0))
+
+        # Sombra suave
+        shadow = Image.new("RGBA", (canvas_w, canvas_h), (0, 0, 0, 0))
+        sdraw = ImageDraw.Draw(shadow)
+        sdraw.rounded_rectangle(
+            (x0, y0 + 10, x1, y1 + 10),
+            radius=radius,
+            fill=(0, 0, 0, int(175 * shell_alpha)),
+        )
+        frame = Image.alpha_composite(frame, shadow.filter(ImageFilter.GaussianBlur(14)))
+
+        # Corpo da pílula + borda dupla bronze
+        pill = Image.new("RGBA", (canvas_w, canvas_h), (0, 0, 0, 0))
+        pdraw = ImageDraw.Draw(pill)
+        pdraw.rounded_rectangle(
+            (x0, y0, x1, y1),
+            radius=radius,
+            fill=(*THEME["bg_dark"], int(236 * shell_alpha)),
+            outline=(*THEME["bronze"], int(230 * shell_alpha)),
+            width=3,
+        )
+        if (x1 - x0) > 24:
+            pdraw.rounded_rectangle(
+                (x0 + 6, y0 + 6, x1 - 6, y1 - 6),
+                radius=max(8, radius - 5),
+                outline=(*THEME["bronze"], int(85 * shell_alpha)),
+                width=1,
+            )
+        frame = Image.alpha_composite(frame, pill)
+
+        # Conteúdo interno recortado dentro da largura atual da pílula
+        if content_alpha > 0.01:
+            clip_mask = Image.new("L", (canvas_w, canvas_h), 0)
+            cm_draw = ImageDraw.Draw(clip_mask)
+            cm_draw.rounded_rectangle((x0 + 4, y0 + 4, x1 - 4, y1 - 4), radius=max(8, radius - 3), fill=255)
+            faded_content = _scale_alpha(content_full, content_alpha)
+            clipped = Image.new("RGBA", (canvas_w, canvas_h), (0, 0, 0, 0))
+            clipped.paste(faded_content, (0, 0), clip_mask)
+            frame = Image.alpha_composite(frame, clipped)
+
+        # Reflexo diagonal suave passando uma vez (sem mexer a posição do card)
+        if sheen_pos is not None:
+            sheen = Image.new("RGBA", (canvas_w, canvas_h), (0, 0, 0, 0))
+            sh_draw = ImageDraw.Draw(sheen)
+            sx = int(x0 - 160 + (cur_w + 320) * sheen_pos)
+            sh_draw.polygon(
+                [(sx, y0), (sx + 90, y0), (sx + 30, y1), (sx - 60, y1)],
+                fill=(255, 240, 224, 34),
+            )
+            sheen = sheen.filter(ImageFilter.GaussianBlur(10))
+            clip_mask = Image.new("L", (canvas_w, canvas_h), 0)
+            ImageDraw.Draw(clip_mask).rounded_rectangle(
+                (x0 + 2, y0 + 2, x1 - 2, y1 - 2), radius=max(8, radius - 2), fill=255
+            )
+            clipped_sheen = Image.new("RGBA", (canvas_w, canvas_h), (0, 0, 0, 0))
+            clipped_sheen.paste(sheen, (0, 0), clip_mask)
+            frame = Image.alpha_composite(frame, clipped_sheen)
+
+        return frame
+
+    steady_path: Path | None = None
+
+    for idx in range(total_frames):
+        t = idx / fps
+        out_file = frames_dir / f"cta_{idx + 1:04d}.png"
+
+        if t < open_dur:
+            p = _ease_out_quart(t / open_dur)
+            cur_w = int(min_w + (full_w - min_w) * p)
+            shell_alpha = _clamp01(t / min(0.22, open_dur))
+            content_alpha = _ease_out_quart((t - open_dur * 0.35) / (open_dur * 0.65))
+            _compose_pill(cur_w, shell_alpha, content_alpha, None).save(out_file, "PNG")
+        elif close_dur > 0 and t >= close_start:
+            q = _clamp01((t - close_start) / close_dur)
+            eased = _ease_in_cubic(q)
+            cur_w = int(full_w - (full_w - min_w) * eased)
+            content_alpha = _clamp01(1.0 - (q / 0.45))
+            shell_alpha = _clamp01(1.0 - max(0.0, (q - 0.35) / 0.65))
+            _compose_pill(cur_w, shell_alpha, content_alpha, None).save(out_file, "PNG")
+        elif sheen_start <= t <= (sheen_start + sheen_dur) and (close_dur == 0 or t < close_start):
+            sheen_pos = _clamp01((t - sheen_start) / sheen_dur)
+            _compose_pill(full_w, 1.0, 1.0, sheen_pos).save(out_file, "PNG")
+        else:
+            if steady_path is None:
+                _compose_pill(full_w, 1.0, 1.0, None).save(out_file, "PNG")
+                steady_path = out_file
+            else:
+                shutil.copy2(steady_path, out_file)
+
+    return total_frames
 
 
 def render_bottom_scrim_png(output_path: Path, width: int = 1080, height: int = 560) -> Path:
@@ -438,11 +558,12 @@ def render_reel_video(
     elif target_duration <= 0:
         target_duration = max_duration if max_duration > 0 else 10.0
 
-    cta_start = max(0.0, target_duration - cta_seconds)
-    fade_in_dur = min(0.45, max(0.2, (target_duration - cta_start) * 0.25))
-    slide_dur = 0.50
-    fade_out_dur = 0.25 if (target_duration - cta_start) >= 1.4 else 0.0
-    fade_out_start = max(cta_start + fade_in_dur, target_duration - fade_out_dur)
+    cta_duration = min(target_duration, max(1.6, cta_seconds))
+    cta_start = max(0.0, target_duration - cta_duration)
+    cta_end = target_duration
+    scrim_fade_in = min(0.45, cta_duration * 0.22)
+    scrim_fade_out = 0.35 if cta_duration >= 1.4 else 0.0
+    scrim_fade_out_start = max(cta_start + scrim_fade_in, cta_end - scrim_fade_out)
 
     aspect_ratio = meta.width / max(1, meta.height)
     enhance_chain = (
@@ -453,24 +574,25 @@ def render_reel_video(
         else ""
     )
 
-    # Animação suave: sobe 115px com ease-out cúbico e depois faz flutuação leve (±5px)
-    base_y = 1485
-    y_expr = (
-        f"if(lt(t-{cta_start:.2f},{slide_dur:.2f}),"
-        f"{base_y}+115*pow(max(0,1-(t-{cta_start:.2f})/{slide_dur:.2f}),3),"
-        f"{base_y}+5*sin(3.4*(t-{cta_start:.2f}-{slide_dur:.2f})))"
-    )
-    fade_out_filter = (
-        f",fade=t=out:st={fade_out_start:.2f}:d={fade_out_dur:.2f}:alpha=1"
-        if fade_out_dur > 0
+    scrim_fade_out_filter = (
+        f",fade=t=out:st={scrim_fade_out_start:.2f}:d={scrim_fade_out:.2f}:alpha=1"
+        if scrim_fade_out > 0
         else ""
     )
 
     output_video.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as tmpdir:
         tmp = Path(tmpdir)
-        card_png = render_cta_card_png(tmp / "cta_card.png", episode_code, keyword=keyword)
+        frames_dir = tmp / "cta_frames"
+        render_cta_animation_frames(
+            frames_dir=frames_dir,
+            episode_code=episode_code,
+            keyword=keyword,
+            duration=cta_duration,
+            fps=30,
+        )
         scrim_png = render_bottom_scrim_png(tmp / "scrim.png")
+        card_pattern = str(frames_dir / "cta_%04d.png")
 
         cmd: list[str] = [ffmpeg_exe, "-y", "-i", str(input_video)]
         if max_duration > 0 and meta.duration > max_duration:
@@ -479,30 +601,30 @@ def render_reel_video(
         if aspect_ratio <= 0.85:
             # Vídeo já vertical ou quase 4:5 -> tela cheia 9:16 com upscale Lanczos
             cmd.extend(["-loop", "1", "-framerate", "30", "-i", str(scrim_png)])
-            cmd.extend(["-loop", "1", "-framerate", "30", "-i", str(card_png)])
+            cmd.extend(["-itsoffset", f"{cta_start:.2f}", "-framerate", "30", "-i", card_pattern])
             filter_complex = (
                 f"[0:v]scale=1080:1920:force_original_aspect_ratio=increase:flags=lanczos,"
                 f"crop=1080:1920,setsar=1,fps=30{enhance_chain}[base];"
-                f"[1:v]format=rgba,fade=t=in:st={cta_start:.2f}:d={fade_in_dur:.2f}:alpha=1{fade_out_filter}[scrim];"
-                f"[2:v]format=rgba,fade=t=in:st={cta_start:.2f}:d={fade_in_dur:.2f}:alpha=1{fade_out_filter}[card];"
-                f"[base][scrim]overlay=0:H-h:enable='gte(t,{cta_start:.2f})':shortest=1[with_scrim];"
-                f"[with_scrim][card]overlay=x=(W-w)/2:y='{y_expr}':enable='gte(t,{cta_start:.2f})':shortest=1[v]"
+                f"[1:v]format=rgba,fade=t=in:st={cta_start:.2f}:d={scrim_fade_in:.2f}:alpha=1{scrim_fade_out_filter}[scrim];"
+                f"[2:v]format=rgba[card];"
+                f"[base][scrim]overlay=0:H-h:enable='between(t,{cta_start:.2f},{cta_end:.2f})':shortest=1[with_scrim];"
+                f"[with_scrim][card]overlay=x=(W-w)/2:y=1485:enable='between(t,{cta_start:.2f},{cta_end:.2f})':eof_action=pass[v]"
             )
         else:
             # Vídeo quadrado/horizontal -> fundo vitoriano da marca + produto nítido
             backdrop_png = render_victorian_backdrop_png(tmp / "backdrop.png")
             cmd.extend(["-loop", "1", "-framerate", "30", "-i", str(backdrop_png)])
             cmd.extend(["-loop", "1", "-framerate", "30", "-i", str(scrim_png)])
-            cmd.extend(["-loop", "1", "-framerate", "30", "-i", str(card_png)])
+            cmd.extend(["-itsoffset", f"{cta_start:.2f}", "-framerate", "30", "-i", card_pattern])
             filter_complex = (
                 f"[0:v]scale=1020:1360:force_original_aspect_ratio=decrease:flags=lanczos,"
                 f"setsar=1,fps=30{enhance_chain}[fg];"
                 "[1:v]scale=1080:1920:flags=lanczos,setsar=1[bg];"
                 "[bg][fg]overlay=(W-w)/2:(H-h)/2-70:shortest=1[comp];"
-                f"[2:v]format=rgba,fade=t=in:st={cta_start:.2f}:d={fade_in_dur:.2f}:alpha=1{fade_out_filter}[scrim];"
-                f"[3:v]format=rgba,fade=t=in:st={cta_start:.2f}:d={fade_in_dur:.2f}:alpha=1{fade_out_filter}[card];"
-                f"[comp][scrim]overlay=0:H-h:enable='gte(t,{cta_start:.2f})':shortest=1[with_scrim];"
-                f"[with_scrim][card]overlay=x=(W-w)/2:y='{y_expr}':enable='gte(t,{cta_start:.2f})':shortest=1[v]"
+                f"[2:v]format=rgba,fade=t=in:st={cta_start:.2f}:d={scrim_fade_in:.2f}:alpha=1{scrim_fade_out_filter}[scrim];"
+                f"[3:v]format=rgba[card];"
+                f"[comp][scrim]overlay=0:H-h:enable='between(t,{cta_start:.2f},{cta_end:.2f})':shortest=1[with_scrim];"
+                f"[with_scrim][card]overlay=x=(W-w)/2:y=1485:enable='between(t,{cta_start:.2f},{cta_end:.2f})':eof_action=pass[v]"
             )
 
         cmd.extend(["-filter_complex", filter_complex, "-map", "[v]"])
