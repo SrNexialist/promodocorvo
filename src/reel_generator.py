@@ -783,6 +783,15 @@ def upsert_vitrine_entry(
     tmp_path.replace(links_path)
 
 
+def _sanitize_file_label(title: str, max_len: int = 48) -> str:
+    """Limpa título para uso seguro em nomes de pasta/arquivo no Windows."""
+    cleaned = re.sub(r'[<>:"/\\|?*\x00-\x1f]+', " ", title.strip())
+    cleaned = re.sub(r"\s+", " ", cleaned).strip(" .")
+    if len(cleaned) > max_len:
+        cleaned = cleaned[:max_len].rstrip(" .")
+    return cleaned
+
+
 def generate_post_bundle(
     *,
     input_video: Path,
@@ -803,11 +812,13 @@ def generate_post_bundle(
 ) -> GeneratedPostBundle:
     """Executa o pipeline completo: Reel 9:16 + capa + legenda + vitrine."""
     ep_num, ep_code = format_episode_code(episode)
-    ep_dir = output_base / f"EP_{ep_num:02d}"
+    label = _sanitize_file_label(title)
+    folder_name = f"EP_{ep_num:02d} - {label}" if label else f"EP_{ep_num:02d}"
+    ep_dir = output_base / folder_name
     ep_dir.mkdir(parents=True, exist_ok=True)
 
-    video_out = ep_dir / f"reel_ep_{ep_num:02d}.mp4"
-    cover_out = ep_dir / f"capa_ep_{ep_num:02d}.jpg"
+    video_out = ep_dir / f"{folder_name}.mp4"
+    cover_out = ep_dir / f"{folder_name}_capa.jpg"
     caption_out = ep_dir / "legenda.txt"
     meta_out = ep_dir / "meta.json"
 
