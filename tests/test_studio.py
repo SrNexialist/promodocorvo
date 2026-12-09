@@ -43,12 +43,11 @@ class TestReelGeneratorAndVitrine(unittest.TestCase):
         self.assertIn("#05 no link da bio", caption)
 
     def test_compute_cta_window_matches_proportional_timing(self) -> None:
-        self.assertEqual(compute_cta_window(8.0), (4.0, 4.0))
-        self.assertEqual(compute_cta_window(9.5), (4.0, 5.5))
-        self.assertEqual(compute_cta_window(10.0), (5.0, 5.0))
-        self.assertEqual(compute_cta_window(11.0), (5.5, 5.5))
-        self.assertEqual(compute_cta_window(12.0), (6.0, 6.0))
-        self.assertEqual(compute_cta_window(15.0), (6.0, 9.0))
+        self.assertEqual(compute_cta_window(4.0), (1.4, 2.6))
+        self.assertEqual(compute_cta_window(6.0), (2.0, 4.0))
+        self.assertEqual(compute_cta_window(8.0), (2.0, 6.0))
+        self.assertEqual(compute_cta_window(12.0), (2.0, 6.0))
+        self.assertEqual(compute_cta_window(20.0), (2.0, 6.0))
 
     def test_vitrine_upsert_keeps_newest_first(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:

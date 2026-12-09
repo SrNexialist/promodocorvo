@@ -539,18 +539,18 @@ def render_cover_image(
     return output_path
 
 
-def compute_cta_window(target_duration: float) -> tuple[float, float]:
-    """Calcula (inicio, duracao) do CTA proporcional ao tempo do vídeo.
+def compute_cta_window(target_duration: float, max_visible: float = 6.0) -> tuple[float, float]:
+    """Calcula (inicio, duracao) do CTA para capturar retenção cedo sem poluir o vídeo.
 
-    - Vídeos < 10s: entra em até 4.0s (ou na metade se for mais curto que 8s).
-    - Vídeos >= 10s: entra proporcionalmente entre 5.0s (10s) e 6.0s (12s+).
+    - Vídeos >= 5s: entra aos 2.0s e permanece visível por no máximo 6.0s (desaparece aos 8.0s).
+    - Vídeos < 5s: entra proporcionalmente aos 35% e fica até o fim (limitado a max_visible).
     """
     dur = max(1.5, float(target_duration))
-    if dur < 10.0:
-        cta_start = min(4.0, max(0.5, dur * 0.5))
+    if dur < 5.0:
+        cta_start = min(2.0, max(0.5, dur * 0.35))
     else:
-        cta_start = min(6.0, 5.0 + (dur - 10.0) * 0.5)
-    cta_duration = max(1.0, dur - cta_start)
+        cta_start = 2.0
+    cta_duration = min(float(max_visible), max(1.0, dur - cta_start))
     return round(cta_start, 2), round(cta_duration, 2)
 
 
@@ -578,7 +578,7 @@ def render_reel_video(
         cta_start = max(0.0, target_duration - cta_duration)
     else:
         cta_start, cta_duration = compute_cta_window(target_duration)
-    cta_end = target_duration
+    cta_end = min(target_duration, cta_start + cta_duration)
     scrim_fade_in = min(0.45, cta_duration * 0.22)
     scrim_fade_out = 0.35 if cta_duration >= 1.4 else 0.0
     scrim_fade_out_start = max(cta_start + scrim_fade_in, cta_end - scrim_fade_out)
