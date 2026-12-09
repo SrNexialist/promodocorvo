@@ -27,6 +27,9 @@ const DEFAULTS = {
   TELEGRAM_URL: "https://t.me/promosdocorvo",
   IG_USER_ID: "17841468531352436",
   PAGE_ID: "1408657562338353",
+  GITHUB_BOT_REPO: "SrNexialist/promodocorvo-bot",
+  GITHUB_BOT_WORKFLOW: "shopee_bot.yml",
+  GITHUB_BOT_REF: "main",
 };
 
 function getApiBase(accessToken, apiVersion) {
@@ -1096,7 +1099,58 @@ async function handleSetupMenu(url, env) {
   );
 }
 
+async function triggerTelegramBotWorkflow(env) {
+  const ghToken = (env.GITHUB_DISPATCH_TOKEN || "").trim();
+  if (!ghToken) {
+    console.warn("GITHUB_DISPATCH_TOKEN não configurado; pulando dispatch do bot do Telegram.");
+    return { ok: false, status: 500, error: "GITHUB_DISPATCH_TOKEN ausente" };
+  }
+
+  const repo = getCfg(env, "GITHUB_BOT_REPO");
+  const workflow = getCfg(env, "GITHUB_BOT_WORKFLOW");
+  const ref = getCfg(env, "GITHUB_BOT_REF");
+  const endpoint = `https://api.github.com/repos/${repo}/actions/workflows/${encodeURIComponent(workflow)}/dispatches`;
+
+  const resp = await fetch(endpoint, {
+    method: "POST",
+    headers: {
+      Accept: "application/vnd.github+json",
+      Authorization: `Bearer ${ghToken}`,
+      "X-GitHub-Api-Version": "2022-11-28",
+      "User-Agent": "promos-corvo-worker",
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ ref }),
+  });
+
+  if (resp.status === 204) {
+    console.log("Bot do Telegram disparado com sucesso via workflow_dispatch:", repo, workflow);
+    return { ok: true, status: 204, repo, workflow, ref };
+  }
+
+  const body = await resp.text();
+  console.error("Falha ao disparar bot do Telegram:", resp.status, body);
+  return { ok: false, status: resp.status, error: body };
+}
+
+async function handleTriggerTelegramBot(url, env) {
+  const token = (url.searchParams.get("token") || "").trim();
+  const expectedToken = (env.WEBHOOK_VERIFY_TOKEN || "").trim();
+  if (!expectedToken || !token || !timingSafeEqualHex(token, expectedToken)) {
+    return new Response("Forbidden", { status: 403 });
+  }
+  const result = await triggerTelegramBotWorkflow(env);
+  return new Response(JSON.stringify(result, null, 2), {
+    status: result.ok ? 200 : 500,
+    headers: { "Content-Type": "application/json; charset=utf-8" },
+  });
+}
+
 export default {
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(triggerTelegramBotWorkflow(env));
+  },
+
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
 
@@ -1106,6 +1160,11 @@ export default {
         JSON.stringify({ status: "ok", service: "promos-do-corvo-instagram-webhook" }),
         { status: 200, headers: { "Content-Type": "application/json; charset=utf-8" } },
       );
+    }
+
+    // Disparo manual de teste do bot do Telegram via GitHub Actions (protegido por WEBHOOK_VERIFY_TOKEN)
+    if (request.method === "GET" && url.pathname === "/trigger-telegram-bot") {
+      return handleTriggerTelegramBot(url, env);
     }
 
     // Diagnóstico/inscrição da Página no roteamento da Meta (protegido pelo WEBHOOK_VERIFY_TOKEN)

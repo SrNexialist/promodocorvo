@@ -11,3 +11,10 @@ REQUIRE_FOLLOW = "true"
 GRAPH_API_VERSION = "v22.0"
 TELEGRAM_URL = "https://t.me/promosdocorvo"
 IG_USER_ID = "17841468531352436"
+GITHUB_BOT_REPO = "SrNexialist/promodocorvo-bot"
+GITHUB_BOT_WORKFLOW = "shopee_bot.yml"
+GITHUB_BOT_REF = "main"
+
+[triggers]
+# Horários exatos no Brasil (09h15, 12h15, 15h15, 18h15 e 21h15 BRT) via workflow_dispatch
+crons = ["15 12,15,18,21,0 * * *"]
