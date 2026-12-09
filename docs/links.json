@@ -1,7 +1,7 @@
 {
   "brand": "Promos do Corvo",
   "handle": "@promo.corvo",
-  "updated_at": "2026-12-09T11:55:42-03:00",
+  "updated_at": "2026-12-09T17:02:46-03:00",
   "items": [
     {
       "ep": 11,
@@ -11,8 +11,8 @@
       "price": "",
       "url": "https://s.shopee.com.br/4B28pFs45V",
       "cover": "covers/ep-11.jpg",
-      "publish_at": "2026-12-12T17:30:00-03:00",
-      "updated_at": "2026-12-09T11:55:42-03:00"
+      "publish_at": "2026-12-15T04:30:00-03:00",
+      "updated_at": "2026-12-09T17:02:46-03:00"
     },
     {
       "ep": 10,
@@ -22,8 +22,8 @@
       "price": "",
       "url": "https://s.shopee.com.br/5Aug15oG3f",
       "cover": "covers/ep-10.jpg",
-      "publish_at": "2026-12-12T04:30:00-03:00",
-      "updated_at": "2026-12-09T11:55:42-03:00"
+      "publish_at": "2026-12-14T04:30:00-03:00",
+      "updated_at": "2026-12-09T17:02:46-03:00"
     },
     {
       "ep": 9,
@@ -33,8 +33,8 @@
       "price": "",
       "url": "https://s.shopee.com.br/4LLZ1YrQkY",
       "cover": "covers/ep-09.jpg",
-      "publish_at": "2026-12-11T19:00:00-03:00",
-      "updated_at": "2026-12-09T11:55:42-03:00"
+      "publish_at": "2026-12-13T04:30:00-03:00",
+      "updated_at": "2026-12-09T17:02:46-03:00"
     },
     {
       "ep": 8,
@@ -44,8 +44,8 @@
       "price": "",
       "url": "https://s.click.aliexpress.com/e/_c40z7Ph7",
       "cover": "covers/ep-08.jpg",
-      "publish_at": "2026-12-11T05:30:00-03:00",
-      "updated_at": "2026-12-09T11:55:42-03:00"
+      "publish_at": "2026-12-12T04:30:00-03:00",
+      "updated_at": "2026-12-09T17:02:46-03:00"
     },
     {
       "ep": 7,
@@ -55,8 +55,8 @@
       "price": "",
       "url": "https://s.shopee.com.br/40iicwshQS",
       "cover": "covers/ep-07.jpg",
-      "publish_at": "2026-12-10T15:30:00-03:00",
-      "updated_at": "2026-12-09T11:55:42-03:00"
+      "publish_at": "2026-12-11T04:30:00-03:00",
+      "updated_at": "2026-12-09T17:02:46-03:00"
     },
     {
       "ep": 6,
@@ -67,7 +67,7 @@
       "url": "https://s.shopee.com.br/50bFomotOc",
       "cover": "covers/ep-06.jpg",
       "publish_at": "2026-12-10T04:30:00-03:00",
-      "updated_at": "2026-12-09T11:55:42-03:00"
+      "updated_at": "2026-12-09T17:02:46-03:00"
     },
     {
       "ep": 5,
