@@ -539,6 +539,140 @@ def render_cover_image(
     return output_path
 
 
+def render_reel_cover_image(
+    frame_path: Path,
+    output_path: Path,
+    episode_code: str,
+    title: str,
+    category: str = "tech",
+    price: str = "",
+) -> Path:
+    """Monta capa 9:16 (1080x1920) com todos os elementos na zona segura central 3:4 (y=240..1680).
+
+    - Se a imagem já vier expandida em 9:16 (aspect <= 0.72), preenche 1080x1920 diretamente.
+    - Se a imagem for 1:1 ou horizontal, cria extensão desfocada/escura da própria foto e funde
+      suavemente o produto no centro sem bordas duras.
+    """
+    width, height = 1080, 1920
+    frame = Image.open(frame_path).convert("RGB")
+    aspect = frame.width / max(1, frame.height)
+
+    if aspect <= 0.72:
+        # Imagem já vertical/expandida -> preenche 1080x1920 sem distorção
+        scale = max(width / frame.width, height / frame.height)
+        rw = int(round(frame.width * scale))
+        rh = int(round(frame.height * scale))
+        resized = frame.resize((rw, rh), Image.Resampling.LANCZOS)
+        left = (rw - width) // 2
+        top = (rh - height) // 2
+        canvas = resized.crop((left, top, left + width, top + height)).convert("RGBA")
+    else:
+        # Fundo contínuo a partir da própria imagem (blur + escurecimento na paleta da marca)
+        bg_scale = max(width / frame.width, height / frame.height)
+        bw = int(round(frame.width * bg_scale))
+        bh = int(round(frame.height * bg_scale))
+        bg = frame.resize((bw, bh), Image.Resampling.LANCZOS)
+        bg = bg.crop(((bw - width) // 2, (bh - height) // 2, (bw + width) // 2, (bh + height) // 2))
+        bg = bg.filter(ImageFilter.GaussianBlur(radius=38))
+        bg = ImageEnhance.Brightness(bg).enhance(0.42)
+        dark_tint = Image.new("RGB", (width, height), THEME["bg_dark"])
+        bg = Image.blend(bg, dark_tint, 0.35).convert("RGBA")
+
+        # Crop central 1:1 do produto, fundido suavemente com máscara alfa vertical no centro
+        min_side = min(frame.width, frame.height)
+        cl = (frame.width - min_side) // 2
+        ct = (frame.height - min_side) // 2
+        prod = frame.crop((cl, ct, cl + min_side, ct + min_side)).resize(
+            (width, width), Image.Resampling.LANCZOS
+        ).convert("RGBA")
+
+        mask = Image.new("L", (width, width), 255)
+        mask_draw = ImageDraw.Draw(mask)
+        fade_top = 150
+        fade_bottom = 170
+        for y in range(fade_top):
+            alpha = int(255 * ((y / fade_top) ** 1.4))
+            mask_draw.line([(0, y), (width, y)], fill=alpha)
+        for y in range(width - fade_bottom, width):
+            ratio = (width - 1 - y) / fade_bottom
+            alpha = int(255 * (max(0.0, ratio) ** 1.4))
+            mask_draw.line([(0, y), (width, y)], fill=alpha)
+        prod.putalpha(mask)
+
+        canvas = bg
+        canvas.alpha_composite(prod, (0, (height - width) // 2))
+
+    # Vinhetas superior e inferior para leitura perfeita na zona segura 3:4 (y=240..1680)
+    overlay = Image.new("RGBA", (width, height), (0, 0, 0, 0))
+    ov_draw = ImageDraw.Draw(overlay)
+    for y in range(0, 480):
+        ratio = 1.0 - (y / 480)
+        alpha = int(190 * (ratio ** 1.35))
+        ov_draw.line([(0, y), (width, y)], fill=(*THEME["bg_dark"], alpha))
+    for y in range(1180, height):
+        ratio = (y - 1180) / (height - 1180)
+        alpha = int(242 * (ratio ** 1.25))
+        ov_draw.line([(0, y), (width, y)], fill=(*THEME["bg_dark"], alpha))
+
+    canvas = Image.alpha_composite(canvas, overlay)
+    draw = ImageDraw.Draw(canvas)
+
+    # Moldura dupla vitoriana alinhada à zona segura 3:4 (aparece inteira no grid do perfil e centralizada no 9:16)
+    safe_top, safe_bottom = 248, 1672
+    draw.rectangle((22, safe_top, width - 22, safe_bottom), outline=(*THEME["bronze"], 190), width=4)
+    draw.rectangle((34, safe_top + 12, width - 34, safe_bottom - 12), outline=(*THEME["bronze"], 95), width=2)
+
+    # Selo #EP + categoria + logo circular no topo da zona segura 3:4
+    cat_label, _ = CATEGORY_LABELS.get(category.strip().lower(), ("Tech", ""))
+    ep_font = _load_font(44, bold=True)
+    cat_font = _load_font(30, bold=True)
+
+    header_y = safe_top + 42
+    ep_box = draw.textbbox((0, 0), episode_code, font=ep_font)
+    ep_w = (ep_box[2] - ep_box[0]) + 48
+    draw.rounded_rectangle((58, header_y, 58 + ep_w, header_y + 78), radius=20, fill=(*THEME["ember"], 245))
+    draw.text((82, header_y + 14), episode_code, font=ep_font, fill=(255, 250, 245, 255))
+
+    cat_text = f"•  {cat_label.upper()}  •"
+    cat_box = draw.textbbox((0, 0), cat_text, font=cat_font)
+    cat_w = (cat_box[2] - cat_box[0]) + 42
+    draw.rounded_rectangle(
+        (58 + ep_w + 18, header_y + 8, 58 + ep_w + 18 + cat_w, header_y + 70),
+        radius=18,
+        fill=(*THEME["bg_dark"], 220),
+        outline=(*THEME["bronze"], 200),
+        width=2,
+    )
+    draw.text((58 + ep_w + 39, header_y + 21), cat_text, font=cat_font, fill=(*THEME["parchment"], 255))
+
+    logo = _make_circular_logo(132)
+    if logo is not None:
+        canvas.alpha_composite(logo, (width - 190, header_y - 6))
+
+    # Título e preço opcional ancorados na base da zona segura 3:4
+    title_font = _load_font(54, bold=True)
+    lines = _wrap_text(draw, title.strip(), title_font, max_width=width - 128, max_lines=2)
+    bottom_y = safe_bottom - 58
+    if price.strip():
+        price_font = _load_font(42, bold=True)
+        p_text = price.strip()
+        pb = draw.textbbox((0, 0), p_text, font=price_font)
+        pw = (pb[2] - pb[0]) + 44
+        py = bottom_y - 68
+        draw.rounded_rectangle((62, py, 62 + pw, py + 64), radius=16, fill=(*THEME["parchment"], 245))
+        draw.text((84, py + 10), p_text, font=price_font, fill=(*THEME["bg_dark"], 255))
+        bottom_y = py - 26
+
+    line_height = 66
+    start_y = bottom_y - (len(lines) * line_height)
+    for idx, line in enumerate(lines):
+        draw.text((64, start_y + idx * line_height), line, font=title_font, fill=(*THEME["parchment"], 255))
+
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    canvas.convert("RGB").save(output_path, "JPEG", quality=92)
+    return output_path
+
+
 def compute_cta_window(target_duration: float, max_visible: float = 6.0) -> tuple[float, float]:
     """Calcula (inicio, duracao) do CTA para capturar retenção cedo sem poluir o vídeo.
 
@@ -819,6 +953,7 @@ def generate_post_bundle(
 
     video_out = ep_dir / f"{folder_name}.mp4"
     cover_out = ep_dir / f"{folder_name}_capa.jpg"
+    cover_reel_out = ep_dir / f"{folder_name}_capa_9x16.jpg"
     caption_out = ep_dir / "legenda.txt"
     meta_out = ep_dir / "meta.json"
 
@@ -840,12 +975,28 @@ def generate_post_bundle(
             category=category,
             price=price,
         )
+        render_reel_cover_image(
+            frame_path=cover_image,
+            output_path=cover_reel_out,
+            episode_code=ep_code,
+            title=title,
+            category=category,
+            price=price,
+        )
     else:
         with tempfile.TemporaryDirectory() as tmpdir:
             raw_frame = extract_preview_frame(video_out, Path(tmpdir) / "frame.jpg")
             render_cover_image(
                 frame_path=raw_frame,
                 output_path=cover_out,
+                episode_code=ep_code,
+                title=title,
+                category=category,
+                price=price,
+            )
+            render_reel_cover_image(
+                frame_path=raw_frame,
+                output_path=cover_reel_out,
                 episode_code=ep_code,
                 title=title,
                 category=category,
@@ -872,6 +1023,7 @@ def generate_post_bundle(
         "publish_at": publish_at.strip(),
         "video": video_out.name,
         "cover": cover_out.name,
+        "cover_reel": cover_reel_out.name,
     }
     meta_out.write_text(
         json.dumps(meta_payload, indent=2, ensure_ascii=False) + "\n",

@@ -97,6 +97,11 @@ class TestReelGeneratorAndVitrine(unittest.TestCase):
             )
             self.assertTrue(bundle.video_path.exists())
             self.assertTrue(bundle.cover_path.exists())
+            reel_cover = bundle.output_dir / f"{bundle.output_dir.name}_capa_9x16.jpg"
+            self.assertTrue(reel_cover.exists())
+            from PIL import Image
+            with Image.open(reel_cover) as img:
+                self.assertEqual(img.size, (1080, 1920))
             self.assertTrue(bundle.caption_path.exists())
             self.assertIsNotNone(bundle.docs_cover_path)
             assert bundle.docs_cover_path is not None
