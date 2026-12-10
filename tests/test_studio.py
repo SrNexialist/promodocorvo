@@ -66,14 +66,14 @@ class TestReelGeneratorAndVitrine(unittest.TestCase):
                 ep=5,
                 episode_code="#05",
                 title="Item Cinco",
-                category="leitura",
+                category="hardware",
                 url="https://shopee.com.br/5",
                 cover_rel_path="covers/ep-05.jpg",
                 price="R$ 79,90",
             )
             saved = json.loads(links_file.read_text(encoding="utf-8"))
             self.assertEqual([item["ep"] for item in saved["items"]], [5, 2])
-            self.assertEqual(saved["items"][0]["category"], "Leitura")
+            self.assertEqual(saved["items"][0]["category"], "Hardware")
 
     def test_generate_post_bundle_renders_vertical_video_and_cover(self) -> None:
         sample_video = BRAND_DIR / "logo_animada.mp4"

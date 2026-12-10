@@ -37,9 +37,10 @@ _RESOLUTION_RE = re.compile(r"Video:.*?,\s*(\d{2,5})x(\d{2,5})(?:[\s,]|$)")
 _AUDIO_RE = re.compile(r"Stream\s+#\d+:\d+.*?: Audio:")
 
 CATEGORY_LABELS: dict[str, tuple[str, str]] = {
+    "hardware": ("Hardware", "#hardware #pcgamer #upgrade"),
     "tech": ("Tech", "#setup #tech #perifericos"),
     "setup": ("Tech", "#setup #tech #perifericos"),
-    "leitura": ("Leitura", "#leitura #livros #kindle"),
+    "gadgets": ("Tech", "#gadgets #tech #setup"),
     "decor": ("Décor & Cozy", "#decor #cozy #homeoffice"),
 }
 

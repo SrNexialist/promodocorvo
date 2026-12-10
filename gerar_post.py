@@ -21,7 +21,7 @@ def main() -> int:
     parser.add_argument(
         "--category",
         default="tech",
-        choices=["tech", "leitura", "decor"],
+        choices=["tech", "hardware", "decor"],
         help="Tema do achado (padrão: tech).",
     )
     parser.add_argument("--price", default="", help="Preço exibido na capa/vitrine (ex.: R$ 89,90).")
