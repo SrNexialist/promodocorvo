@@ -79,7 +79,30 @@
     return card;
   }
 
+  function syncCategoryChips() {
+    const releasedCategories = new Set(
+      allItems
+        .filter(isReleased)
+        .map((item) => item.category)
+        .filter(Boolean)
+    );
+    chipsContainer.querySelectorAll("button[data-category]").forEach((chip) => {
+      const cat = chip.dataset.category || "all";
+      if (cat === "all") return;
+      const hasItems = releasedCategories.has(cat);
+      chip.hidden = !hasItems;
+      chip.classList.toggle("hidden", !hasItems);
+    });
+    if (activeCategory !== "all" && !releasedCategories.has(activeCategory)) {
+      activeCategory = "all";
+      chipsContainer.querySelectorAll(".chip").forEach((chip) => {
+        chip.classList.toggle("active", (chip.dataset.category || "all") === "all");
+      });
+    }
+  }
+
   function render() {
+    syncCategoryChips();
     const query = normalize(searchInput.value.trim());
     const visible = allItems.filter((item) => {
       if (!isReleased(item)) return false;

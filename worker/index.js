@@ -62,7 +62,6 @@ function formatPublicReply(rawUsername) {
 
 const WELCOME_BUTTON_LABEL = "Segui! pode mandar!";
 const VERIFY_BUTTON_LABEL = "Já segui! Verificar";
-const EXPLORE_BUTTON_LABEL = "Quero!";
 
 const MENU_HOW_IT_WORKS_PAYLOAD = "MENU_HOW_IT_WORKS";
 const MENU_OFFERS_GROUP_PAYLOAD = "MENU_OFFERS_GROUP";
@@ -205,44 +204,40 @@ function buildDeliveryMessage(item, vitrineBaseUrl, telegramUrl) {
   if (item && item.url) {
     const epNum = Number(item.ep);
     const priceLine = item.price ? `\n💰 ${item.price}` : "";
+    const buttons = [
+      {
+        type: "web_url",
+        title: `Produto | EP.${epNum}`,
+        url: item.url,
+      },
+    ];
+    if (telegramUrl) {
+      buttons.push({
+        type: "web_url",
+        title: "Ofertas no Telegram",
+        url: telegramUrl,
+      });
+    }
+    buttons.push({
+      type: "web_url",
+      title: "Vitrine do Corvo",
+      url: `${cleanBase}/`,
+    });
     return {
       attachment: {
         type: "template",
         payload: {
           template_type: "button",
-          text: `${DELIVERY_TITLE}\n\n${item.title}${priceLine}`,
-          buttons: [
-            {
-              type: "web_url",
-              title: `Produto | EP.${epNum}`,
-              url: item.url,
-            },
-          ],
+          text:
+            `${DELIVERY_TITLE}\n\n${item.title}${priceLine}\n\n` +
+            "As quedas de preço em tempo real saem primeiro no nosso Telegram.",
+          buttons,
         },
       },
     };
   }
 
   return buildExploreLinksMessage(cleanBase, telegramUrl);
-}
-
-function buildExplorePromptMessage() {
-  return {
-    attachment: {
-      type: "template",
-      payload: {
-        template_type: "button",
-        text: "Se quiser explorar mais itens ou receber ofertas fresquinhas todo dia, me avise! 🐦✨",
-        buttons: [
-          {
-            type: "postback",
-            title: EXPLORE_BUTTON_LABEL,
-            payload: "EXPLORE_MORE",
-          },
-        ],
-      },
-    },
-  };
 }
 
 function buildExploreLinksMessage(vitrineBaseUrl, telegramUrl) {
@@ -356,7 +351,8 @@ function buildFallbackText(item, vitrineBaseUrl, telegramUrl) {
   const cleanBase = vitrineBaseUrl.replace(/\/+$/, "");
   if (item && item.url) {
     const code = item.code || `#${String(item.ep).padStart(2, "0")}`;
-    return `${DELIVERY_TITLE}\n\nProduto | EP.${item.ep} (${code}):\n${item.url}`;
+    const tgLine = telegramUrl ? `\n\nOfertas em tempo real no Telegram:\n${telegramUrl}` : "";
+    return `${DELIVERY_TITLE}\n\nProduto | EP.${item.ep} (${code}):\n${item.url}${tgLine}`;
   }
   return `O ninho está aberto!\n\nVitrine do Corvo: ${cleanBase}/\nOfertas no Telegram: ${telegramUrl}`;
 }
@@ -649,7 +645,7 @@ async function deliverEpisodeBySender(senderId, epNumber, igUserId, env, verifyF
 
   const deliveryMsg = buildDeliveryMessage(matchedItem, vitrineBaseUrl, telegramUrl);
   const fallbackText = buildFallbackText(matchedItem, vitrineBaseUrl, telegramUrl);
-  const sent = await sendInstagramMessage(
+  await sendInstagramMessage(
     { id: senderId },
     deliveryMsg,
     accessToken,
@@ -658,19 +654,6 @@ async function deliverEpisodeBySender(senderId, epNumber, igUserId, env, verifyF
     fallbackText,
     pageId,
   );
-
-  // Se entregou um produto específico, manda em seguida o convite opcional com o botão "Quero!"
-  if (sent && matchedItem && matchedItem.url) {
-    await sendInstagramMessage(
-      { id: senderId },
-      buildExplorePromptMessage(),
-      accessToken,
-      apiVersion,
-      igUserId,
-      "",
-      pageId,
-    );
-  }
 }
 
 async function deliverExploreLinks(senderId, igUserId, env) {
