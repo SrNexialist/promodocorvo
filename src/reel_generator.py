@@ -37,11 +37,11 @@ _RESOLUTION_RE = re.compile(r"Video:.*?,\s*(\d{2,5})x(\d{2,5})(?:[\s,]|$)")
 _AUDIO_RE = re.compile(r"Stream\s+#\d+:\d+.*?: Audio:")
 
 CATEGORY_LABELS: dict[str, tuple[str, str]] = {
-    "hardware": ("Hardware", "#hardware #pcgamer #upgrade"),
-    "tech": ("Tech", "#setup #tech #perifericos"),
-    "setup": ("Tech", "#setup #tech #perifericos"),
-    "gadgets": ("Tech", "#gadgets #tech #setup"),
-    "decor": ("Décor & Cozy", "#decor #cozy #homeoffice"),
+    "hardware": ("Hardware", "#pcgamerbrasil #hardwarebrasil #upgradepc"),
+    "tech": ("Tech", "#setupbrasil #setupgamerbr #perifericos"),
+    "setup": ("Tech", "#setupbrasil #setupgamerbr #perifericos"),
+    "gadgets": ("Tech", "#gadgetsbrasil #tecnologiabrasil #achadinhostech"),
+    "decor": ("Décor & Cozy", "#decoracaobrasil #quartocozy #homeofficebrasil"),
 }
 
 
@@ -134,8 +134,8 @@ def build_caption(
     category: str = "tech",
     keyword: str = "CORVO",
 ) -> str:
-    """Gera legenda pronta no padrão de conversão do @promo.corvo."""
-    _, extra_tags = CATEGORY_LABELS.get(category.strip().lower(), ("Tech", "#setup #decor"))
+    """Gera legenda pronta no padrão de conversão e ancoragem Brasil do @promo.corvo."""
+    _, extra_tags = CATEGORY_LABELS.get(category.strip().lower(), ("Tech", "#setupbrasil #perifericos"))
     clean_title = title.strip()
     clean_hook = hook.strip()
     ep_digits = episode_code.lstrip("#")
@@ -144,7 +144,7 @@ def build_caption(
         f"{clean_hook}\n\n"
         f"Quer que eu pouse o link direto na sua DM? "
         f"Comenta {keyword.upper()} aqui embaixo (ou encontra pelo {episode_code} no link da bio). 🖤\n\n"
-        f"#promosdocorvo #achadinhos #shopee {extra_tags}\n"
+        f"#promosdocorvo #achadinhosbrasil #shopeebrasil {extra_tags}\n"
     )
 
 
@@ -233,8 +233,9 @@ def _build_cta_content_layer(
     pill_h: int,
     episode_code: str,
     keyword: str,
+    price: str = "",
 ) -> Image.Image:
-    """Pré-renderiza os elementos internos do card (logo, texto e selo #EP)."""
+    """Pré-renderiza os elementos internos do card (logo, CTA, preço BR opcional e selo #EP)."""
     layer = Image.new("RGBA", (canvas_w, canvas_h), (0, 0, 0, 0))
     badge_font = _load_font(33, bold=True)
     measure = ImageDraw.Draw(layer)
@@ -268,13 +269,41 @@ def _build_cta_content_layer(
         layer.alpha_composite(logo, (pad_x + 28, pad_y + (pill_h - 86) // 2))
         text_left = pad_x + 132
 
-    font_main = _load_font(34, bold=True)
-    font_sub = _load_font(24, bold=False)
+    font_main = _load_font(33, bold=True)
+    font_sub = _load_font(22, bold=False)
     cta_line = f'Comente "{keyword.upper()}" para o link'
-    sub_line = f"Ou busque {episode_code} no link da bio  •  @promo.corvo"
+    draw.text((text_left, pad_y + 24), cta_line, font=font_main, fill=(*THEME["parchment"], 255))
 
-    draw.text((text_left, pad_y + 26), cta_line, font=font_main, fill=(*THEME["parchment"], 255))
-    draw.text((text_left, pad_y + 76), sub_line, font=font_sub, fill=(*THEME["muted"], 255))
+    clean_price = price.strip()
+    max_right = bx - 18
+    if clean_price:
+        font_price_pill = _load_font(25, bold=True)
+        pb = draw.textbbox((0, 0), clean_price, font=font_price_pill)
+        pw = (pb[2] - pb[0]) + 26
+        max_pill_w = max(140, max_right - text_left)
+        if pw > max_pill_w:
+            font_price_pill = _load_font(21, bold=True)
+            pb = draw.textbbox((0, 0), clean_price, font=font_price_pill)
+            pw = min(max_pill_w, (pb[2] - pb[0]) + 22)
+
+        py = pad_y + 74
+        draw.rounded_rectangle(
+            (text_left, py, text_left + pw, py + 42),
+            radius=11,
+            fill=(*THEME["parchment"], 240),
+        )
+        draw.text((text_left + 13, py + 6), clean_price, font=font_price_pill, fill=(*THEME["bg_dark"], 255))
+
+        rem_x = text_left + pw + 14
+        rem_w = max_right - rem_x
+        for suffix in ("•  Brasil  •  @promo.corvo", "•  @promo.corvo", "•  Brasil"):
+            sb = draw.textbbox((0, 0), suffix, font=font_sub)
+            if (sb[2] - sb[0]) <= rem_w:
+                draw.text((rem_x, py + 9), suffix, font=font_sub, fill=(*THEME["muted"], 255))
+                break
+    else:
+        sub_line = f"Ou busque {episode_code} no link da bio  •  Brasil"
+        draw.text((text_left, pad_y + 78), sub_line, font=font_sub, fill=(*THEME["muted"], 255))
 
     draw.rounded_rectangle(
         (bx, by, bx + bw, by + bh),
@@ -293,12 +322,13 @@ def render_cta_animation_frames(
     keyword: str = "CORVO",
     duration: float = 3.5,
     fps: int = 30,
+    price: str = "",
 ) -> int:
     """Gera sequência PNG RGBA suave: expande do centro -> estabiliza com sheen -> recolhe."""
     frames_dir.mkdir(parents=True, exist_ok=True)
     canvas_w, canvas_h = 920, 216
     pad_x, pad_y = 40, 36
-    full_w, pill_h = 840, 136
+    full_w, pill_h = 840, 142
     min_w = 150
     center_x = canvas_w // 2
 
@@ -310,7 +340,7 @@ def render_cta_animation_frames(
     sheen_dur = 0.72
 
     content_full = _build_cta_content_layer(
-        canvas_w, canvas_h, pad_x, pad_y, full_w, pill_h, episode_code, keyword
+        canvas_w, canvas_h, pad_x, pad_y, full_w, pill_h, episode_code, keyword, price=price
     )
 
     # Pré-renderiza o estado estável completo (usado em todo o meio sem recalcular)
@@ -675,16 +705,13 @@ def render_reel_cover_image(
 
 
 def compute_cta_window(target_duration: float, max_visible: float = 6.0) -> tuple[float, float]:
-    """Calcula (inicio, duracao) do CTA para capturar retenção cedo sem poluir o vídeo.
+    """Calcula (inicio, duracao) do card unificado (ancora Brasil nos 3s iniciais sem poluir o vídeo).
 
-    - Vídeos >= 5s: entra aos 2.0s e permanece visível por no máximo 6.0s (desaparece aos 8.0s).
-    - Vídeos < 5s: entra proporcionalmente aos 35% e fica até o fim (limitado a max_visible).
+    - Vídeos >= 3s: entra aos 0.5s e permanece visível por no máximo 6.0s (desaparece aos 6.5s).
+    - Vídeos < 3s: entra aos 0.3s e fica até o fim (limitado a max_visible).
     """
     dur = max(1.5, float(target_duration))
-    if dur < 5.0:
-        cta_start = min(2.0, max(0.5, dur * 0.35))
-    else:
-        cta_start = 2.0
+    cta_start = 0.5 if dur >= 3.0 else 0.3
     cta_duration = min(float(max_visible), max(1.0, dur - cta_start))
     return round(cta_start, 2), round(cta_duration, 2)
 
@@ -697,6 +724,7 @@ def render_reel_video(
     max_duration: float = 12.0,
     cta_seconds: float | None = None,
     enhance_video: bool = True,
+    price: str = "",
 ) -> VideoMetadata:
     """Renderiza Reel 9:16 (1080x1920) com melhoria visual e animação suave do card CTA."""
     ffmpeg_exe = imageio_ffmpeg.get_ffmpeg_exe()
@@ -743,6 +771,7 @@ def render_reel_video(
             keyword=keyword,
             duration=cta_duration,
             fps=30,
+            price=price,
         )
         scrim_png = render_top_scrim_png(tmp / "scrim.png")
         card_pattern = str(frames_dir / "cta_%04d.png")
@@ -965,6 +994,7 @@ def generate_post_bundle(
         keyword=keyword,
         max_duration=max_duration,
         enhance_video=enhance_video,
+        price=price,
     )
 
     if cover_image is not None and cover_image.exists():

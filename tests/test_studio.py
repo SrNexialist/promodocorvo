@@ -41,13 +41,25 @@ class TestReelGeneratorAndVitrine(unittest.TestCase):
         self.assertIn("Luminária Magnética USB - EP. 05 🐦", caption)
         self.assertIn("Comenta CORVO aqui embaixo", caption)
         self.assertIn("#05 no link da bio", caption)
+        self.assertIn("#achadinhosbrasil", caption)
+        self.assertIn("#shopeebrasil", caption)
+        self.assertIn("#decoracaobrasil", caption)
+
+        hw_caption = build_caption(
+            episode_code="#12",
+            title="SSD NVMe 1TB",
+            hook="Upgrade rápido para PC e notebook.",
+            category="hardware",
+        )
+        self.assertIn("#pcgamerbrasil", hw_caption)
+        self.assertIn("#hardwarebrasil", hw_caption)
 
     def test_compute_cta_window_matches_proportional_timing(self) -> None:
-        self.assertEqual(compute_cta_window(4.0), (1.4, 2.6))
-        self.assertEqual(compute_cta_window(6.0), (2.0, 4.0))
-        self.assertEqual(compute_cta_window(8.0), (2.0, 6.0))
-        self.assertEqual(compute_cta_window(12.0), (2.0, 6.0))
-        self.assertEqual(compute_cta_window(20.0), (2.0, 6.0))
+        self.assertEqual(compute_cta_window(2.5), (0.3, 2.2))
+        self.assertEqual(compute_cta_window(4.0), (0.5, 3.5))
+        self.assertEqual(compute_cta_window(6.5), (0.5, 6.0))
+        self.assertEqual(compute_cta_window(12.0), (0.5, 6.0))
+        self.assertEqual(compute_cta_window(20.0), (0.5, 6.0))
 
     def test_vitrine_upsert_keeps_newest_first(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:
