@@ -1,8 +1,118 @@
 {
   "brand": "Promos do Corvo",
   "handle": "@promo.corvo",
-  "updated_at": "2026-12-09T17:02:46-03:00",
+  "updated_at": "2026-12-14T20:24:37-03:00",
   "items": [
+    {
+      "ep": 21,
+      "code": "#21",
+      "title": "Suporte Articulado de Monitor 17-30\"",
+      "category": "Tech",
+      "price": "R$ 110 a R$ 130",
+      "url": "https://s.shopee.com.br/8AYR91gREK",
+      "cover": "covers/ep-21.jpg",
+      "publish_at": "2026-12-25T04:30:00-03:00",
+      "updated_at": "2026-12-14T20:24:37-03:00"
+    },
+    {
+      "ep": 20,
+      "code": "#20",
+      "title": "Carregador Ugreen GaN X 65W 3 em 1",
+      "category": "Tech",
+      "price": "R$ 200 a R$ 230",
+      "url": "https://s.shopee.com.br/60TwZ1KIBD",
+      "cover": "covers/ep-20.jpg",
+      "publish_at": "2026-12-24T04:30:00-03:00",
+      "updated_at": "2026-12-14T20:24:36-03:00"
+    },
+    {
+      "ep": 19,
+      "code": "#19",
+      "title": "Relógio de Mesa Retrô Flip",
+      "category": "Décor & Cozy",
+      "price": "R$ 260 a R$ 300",
+      "url": "https://s.shopee.com.br/1qeNbmGzRX",
+      "cover": "covers/ep-19.jpg",
+      "publish_at": "2026-12-23T04:30:00-03:00",
+      "updated_at": "2026-12-14T20:24:35-03:00"
+    },
+    {
+      "ep": 18,
+      "code": "#18",
+      "title": "Power Bank Baseus Bipow2 Pro 20.000 mAh",
+      "category": "Tech",
+      "price": "R$ 190 a R$ 220",
+      "url": "https://s.shopee.com.br/8KrrLH7t0p",
+      "cover": "covers/ep-18.jpg",
+      "publish_at": "2026-12-22T04:30:00-03:00",
+      "updated_at": "2026-12-14T20:24:35-03:00"
+    },
+    {
+      "ep": 17,
+      "code": "#17",
+      "title": "Kindle Paperwhite 12ª Geração 16GB",
+      "category": "Tech",
+      "price": "R$ 850 a R$ 920",
+      "url": "https://s.shopee.com.br/40isBHtzP7",
+      "cover": "covers/ep-17.jpg",
+      "publish_at": "2026-12-21T04:30:00-03:00",
+      "updated_at": "2026-12-14T20:24:34-03:00"
+    },
+    {
+      "ep": 16,
+      "code": "#16",
+      "title": "Fone IEM KZ EDX Pro X",
+      "category": "Tech",
+      "price": "R$ 50 a R$ 70",
+      "url": "https://s.shopee.com.br/2BHDztauEK",
+      "cover": "covers/ep-16.jpg",
+      "publish_at": "2026-12-20T04:30:00-03:00",
+      "updated_at": "2026-12-14T20:24:33-03:00"
+    },
+    {
+      "ep": 15,
+      "code": "#15",
+      "title": "Mouse Attack Shark X11 Sem Fio c/ Base",
+      "category": "Tech",
+      "price": "R$ 170 a R$ 200",
+      "url": "https://s.shopee.com.br/W900nvG0s",
+      "cover": "covers/ep-15.jpg",
+      "publish_at": "2026-12-19T04:30:00-03:00",
+      "updated_at": "2026-12-14T20:24:32-03:00"
+    },
+    {
+      "ep": 14,
+      "code": "#14",
+      "title": "Teclado AULA F75 75% com Knob",
+      "category": "Tech",
+      "price": "R$ 300 a R$ 340",
+      "url": "https://s.shopee.com.br/AKcviql1rM",
+      "cover": "covers/ep-14.jpg",
+      "publish_at": "2026-12-18T04:30:00-03:00",
+      "updated_at": "2026-12-14T20:24:32-03:00"
+    },
+    {
+      "ep": 13,
+      "code": "#13",
+      "title": "Controle Machenike G5 Pro Sem Fio",
+      "category": "Tech",
+      "price": "R$ 380 a R$ 420",
+      "url": "https://s.shopee.com.br/6q33YO868M",
+      "cover": "covers/ep-13.jpg",
+      "publish_at": "2026-12-17T04:30:00-03:00",
+      "updated_at": "2026-12-14T20:24:31-03:00"
+    },
+    {
+      "ep": 12,
+      "code": "#12",
+      "title": "SSD Kingston NV3 1TB NVMe",
+      "category": "Hardware",
+      "price": "R$ 1.100 a R$ 1.200",
+      "url": "https://s.shopee.com.br/3B9lBc5CFz",
+      "cover": "covers/ep-12.jpg",
+      "publish_at": "2026-12-16T04:30:00-03:00",
+      "updated_at": "2026-12-14T20:24:30-03:00"
+    },
     {
       "ep": 11,
       "code": "#11",
