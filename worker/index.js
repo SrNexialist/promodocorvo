@@ -1082,7 +1082,7 @@ async function handleSetupMenu(url, env) {
   );
 }
 
-async function triggerTelegramBotWorkflow(env) {
+async function triggerTelegramBotWorkflow(env, mode = "normal") {
   const ghToken = (env.GITHUB_DISPATCH_TOKEN || "").trim();
   if (!ghToken) {
     console.warn("GITHUB_DISPATCH_TOKEN não configurado; pulando dispatch do bot do Telegram.");
@@ -1092,6 +1092,7 @@ async function triggerTelegramBotWorkflow(env) {
   const repo = getCfg(env, "GITHUB_BOT_REPO");
   const workflow = getCfg(env, "GITHUB_BOT_WORKFLOW");
   const ref = getCfg(env, "GITHUB_BOT_REF");
+  const cleanMode = mode === "recycle" ? "recycle" : "normal";
   const endpoint = `https://api.github.com/repos/${repo}/actions/workflows/${encodeURIComponent(workflow)}/dispatches`;
 
   const resp = await fetch(endpoint, {
@@ -1103,17 +1104,84 @@ async function triggerTelegramBotWorkflow(env) {
       "User-Agent": "promos-corvo-worker",
       "Content-Type": "application/json",
     },
-    body: JSON.stringify({ ref }),
+    body: JSON.stringify({ ref, inputs: { mode: cleanMode } }),
   });
 
   if (resp.status === 204) {
-    console.log("Bot do Telegram disparado com sucesso via workflow_dispatch:", repo, workflow);
-    return { ok: true, status: 204, repo, workflow, ref };
+    console.log("Bot do Telegram disparado via workflow_dispatch:", repo, workflow, cleanMode);
+    return { ok: true, status: 204, repo, workflow, ref, mode: cleanMode };
   }
 
   const body = await resp.text();
   console.error("Falha ao disparar bot do Telegram:", resp.status, body);
-  return { ok: false, status: resp.status, error: body };
+  return { ok: false, status: resp.status, error: body, mode: cleanMode };
+}
+
+function isNewTelegramMemberJoin(payload) {
+  // Canais e grupos (requer allowed_updates=["chat_member"])
+  const cm = payload?.chat_member;
+  if (cm && cm.new_chat_member && cm.old_chat_member) {
+    const oldStatus = String(cm.old_chat_member.status || "").toLowerCase();
+    const newStatus = String(cm.new_chat_member.status || "").toLowerCase();
+    const isBot = Boolean(cm.new_chat_member.user?.is_bot);
+    const wasOutside = oldStatus === "left" || oldStatus === "kicked" || oldStatus === "restricted";
+    const isNowInside = newStatus === "member" || newStatus === "administrator";
+    if (!isBot && wasOutside && isNowInside) {
+      return true;
+    }
+  }
+  // Fallback para grupos tradicionais (message.new_chat_members)
+  const newMembers = payload?.message?.new_chat_members;
+  if (Array.isArray(newMembers) && newMembers.some((u) => u && !u.is_bot)) {
+    return true;
+  }
+  return false;
+}
+
+async function handleTelegramMemberRecycle(env) {
+  const cooldownSeconds = 45 * 60; // 45 min anti-flood na edge (além da trava persistente em posted_offers.json)
+  const cacheKey = new Request("https://internal.promocorvo.local/telegram-recycle-cooldown");
+  const cached = await caches.default.match(cacheKey);
+  if (cached) {
+    console.log("Telegram recycle em cooldown na edge; ignorando.");
+    return { ok: true, skipped: "cooldown" };
+  }
+  await caches.default.put(
+    cacheKey,
+    new Response("1", { headers: { "Cache-Control": `max-age=${cooldownSeconds}` } }),
+  );
+  return triggerTelegramBotWorkflow(env, "recycle");
+}
+
+async function handleSetupTelegramWebhook(url, env) {
+  const token = (url.searchParams.get("token") || "").trim();
+  const expectedToken = (env.WEBHOOK_VERIFY_TOKEN || "").trim();
+  if (!expectedToken || !token || !timingSafeEqualHex(token, expectedToken)) {
+    return new Response("Forbidden", { status: 403 });
+  }
+  const botToken = (env.TELEGRAM_BOT_TOKEN || "").trim();
+  if (!botToken) {
+    return new Response(
+      JSON.stringify({ ok: false, error: "Secret TELEGRAM_BOT_TOKEN não configurado no Cloudflare." }, null, 2),
+      { status: 500, headers: { "Content-Type": "application/json; charset=utf-8" } },
+    );
+  }
+  const webhookUrl = `${url.origin}/telegram-webhook`;
+  const resp = await fetch(`https://api.telegram.org/bot${botToken}/setWebhook`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      url: webhookUrl,
+      secret_token: expectedToken,
+      allowed_updates: ["chat_member", "message"],
+      drop_pending_updates: true,
+    }),
+  });
+  const data = await resp.json().catch(() => ({}));
+  return new Response(JSON.stringify({ webhook_url: webhookUrl, telegram: data }, null, 2), {
+    status: resp.ok ? 200 : 500,
+    headers: { "Content-Type": "application/json; charset=utf-8" },
+  });
 }
 
 async function handleTriggerTelegramBot(url, env) {
@@ -1122,7 +1190,8 @@ async function handleTriggerTelegramBot(url, env) {
   if (!expectedToken || !token || !timingSafeEqualHex(token, expectedToken)) {
     return new Response("Forbidden", { status: 403 });
   }
-  const result = await triggerTelegramBotWorkflow(env);
+  const mode = (url.searchParams.get("mode") || "normal").trim().toLowerCase();
+  const result = await triggerTelegramBotWorkflow(env, mode);
   return new Response(JSON.stringify(result, null, 2), {
     status: result.ok ? 200 : 500,
     headers: { "Content-Type": "application/json; charset=utf-8" },
@@ -1131,7 +1200,7 @@ async function handleTriggerTelegramBot(url, env) {
 
 export default {
   async scheduled(event, env, ctx) {
-    ctx.waitUntil(triggerTelegramBotWorkflow(env));
+    ctx.waitUntil(triggerTelegramBotWorkflow(env, "normal"));
   },
 
   async fetch(request, env, ctx) {
@@ -1145,9 +1214,33 @@ export default {
       );
     }
 
-    // Disparo manual de teste do bot do Telegram via GitHub Actions (protegido por WEBHOOK_VERIFY_TOKEN)
+    // Disparo manual de teste do bot do Telegram via GitHub Actions (?mode=normal ou ?mode=recycle)
     if (request.method === "GET" && url.pathname === "/trigger-telegram-bot") {
       return handleTriggerTelegramBot(url, env);
+    }
+
+    // Registra o webhook do Telegram com allowed_updates=["chat_member","message"]
+    if (request.method === "GET" && url.pathname === "/setup-telegram-webhook") {
+      return handleSetupTelegramWebhook(url, env);
+    }
+
+    // Webhook do Telegram: detecta entrada de novo membro no canal e recicla 1 achado antigo (com cooldown)
+    if (request.method === "POST" && url.pathname === "/telegram-webhook") {
+      const secretHeader = (request.headers.get("X-Telegram-Bot-Api-Secret-Token") || "").trim();
+      const expectedToken = (env.WEBHOOK_VERIFY_TOKEN || "").trim();
+      if (!expectedToken || !secretHeader || !timingSafeEqualHex(secretHeader, expectedToken)) {
+        return new Response("Forbidden", { status: 403 });
+      }
+      let tgPayload;
+      try {
+        tgPayload = await request.json();
+      } catch {
+        return new Response("Invalid JSON", { status: 400 });
+      }
+      if (isNewTelegramMemberJoin(tgPayload)) {
+        ctx.waitUntil(handleTelegramMemberRecycle(env));
+      }
+      return new Response("OK", { status: 200 });
     }
 
     // Diagnóstico/inscrição da Página no roteamento da Meta (protegido pelo WEBHOOK_VERIFY_TOKEN)
