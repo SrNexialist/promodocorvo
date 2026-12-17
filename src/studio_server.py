@@ -348,7 +348,8 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
         keyword = fields.get("keyword", "CORVO").strip() or "CORVO"
         publish_at_raw = fields.get("publish_at", "").strip()
         publish_at = f"{publish_at_raw}:00-03:00" if len(publish_at_raw) == 16 else publish_at_raw
-        max_duration = float(fields.get("max_duration", "12") or "12")
+        max_duration = float(fields.get("max_duration", "0") or "0")
+        trim_start = float(fields.get("trim_start", "0") or "0")
         enhance_video = fields.get("enhance_video", "true").lower() == "true"
         update_docs = fields.get("update_docs", "true").lower() == "true"
         auto_push = fields.get("auto_push", "false").lower() == "true"
@@ -384,6 +385,7 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
                 publish_at=publish_at,
                 keyword=keyword,
                 max_duration=max_duration,
+                trim_start=trim_start,
                 enhance_video=enhance_video,
                 cover_image=temp_cover,
                 update_docs=update_docs,

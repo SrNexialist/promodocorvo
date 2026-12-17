@@ -75,18 +75,19 @@
 
         <div class="row three">
           <label>
-            <span>Duração máx. (s)</span>
-            <input name="max_duration" type="number" min="0" step="0.5" value="12" />
+            <span>Cortar início (s — pular intro)</span>
+            <input name="trim_start" type="number" min="0" step="0.2" value="0" />
           </label>
           <label>
-            <span>Palavra-chave</span>
-            <input name="keyword" type="text" value="CORVO" />
+            <span>Duração máx. (0 = inteiro)</span>
+            <input name="max_duration" type="number" min="0" step="0.5" value="0" />
           </label>
           <label>
             <span>Liberar na vitrine em (opcional)</span>
             <input name="publish_at" type="datetime-local" />
           </label>
         </div>
+        <input name="keyword" type="hidden" value="CORVO" />
 
         <div class="checks">
           <label class="check">

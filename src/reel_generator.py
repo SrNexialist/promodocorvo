@@ -133,15 +133,21 @@ def build_caption(
     hook: str,
     category: str = "tech",
     keyword: str = "CORVO",
+    price: str = "",
 ) -> str:
     """Gera legenda pronta no padrão de conversão e ancoragem Brasil do @promo.corvo."""
     _, extra_tags = CATEGORY_LABELS.get(category.strip().lower(), ("Tech", "#setupbrasil #perifericos"))
     clean_title = title.strip()
     clean_hook = hook.strip()
+    clean_price = price.strip()
+    if clean_price and "r$" not in clean_hook.lower():
+        body_block = f"{clean_hook}\nFaixa de preço: {clean_price}."
+    else:
+        body_block = clean_hook
     ep_digits = episode_code.lstrip("#")
     return (
         f"{clean_title} - EP. {ep_digits} 🐦\n\n"
-        f"{clean_hook}\n\n"
+        f"{body_block}\n\n"
         f"Quer que eu pouse o link direto na sua DM? "
         f"Comenta {keyword.upper()} aqui embaixo (ou encontra pelo {episode_code} no link da bio). 🖤\n\n"
         f"#promosdocorvo #achadinhosbrasil #shopeebrasil {extra_tags}\n"
@@ -725,14 +731,20 @@ def render_reel_video(
     cta_seconds: float | None = None,
     enhance_video: bool = True,
     price: str = "",
+    trim_start: float = 0.0,
 ) -> VideoMetadata:
-    """Renderiza Reel 9:16 (1080x1920) com melhoria visual e animação suave do card CTA."""
+    """Renderiza Reel 9:16 (1080x1920) com corte inicial opcional (originalidade do frame 1) e card CTA."""
     ffmpeg_exe = imageio_ffmpeg.get_ffmpeg_exe()
     meta = probe_video(input_video, ffmpeg_exe=ffmpeg_exe)
 
-    target_duration = meta.duration
-    if max_duration > 0 and meta.duration > 0:
-        target_duration = min(meta.duration, max_duration)
+    safe_trim = max(0.0, float(trim_start))
+    if meta.duration > 0 and safe_trim >= meta.duration - 1.0:
+        safe_trim = max(0.0, meta.duration - 1.5)
+    available_duration = max(0.0, meta.duration - safe_trim) if meta.duration > 0 else 0.0
+
+    target_duration = available_duration
+    if max_duration > 0 and available_duration > 0:
+        target_duration = min(available_duration, max_duration)
     elif target_duration <= 0:
         target_duration = max_duration if max_duration > 0 else 10.0
 
@@ -778,8 +790,11 @@ def render_reel_video(
         # Topo seguro dos Reels (abaixo do header 211px e acima do produto e ícones laterais)
         card_y = 225
 
-        cmd: list[str] = [ffmpeg_exe, "-y", "-i", str(input_video)]
-        if max_duration > 0 and meta.duration > max_duration:
+        cmd: list[str] = [ffmpeg_exe, "-y"]
+        if safe_trim > 0:
+            cmd.extend(["-ss", f"{safe_trim:.2f}"])
+        cmd.extend(["-i", str(input_video)])
+        if max_duration > 0 and available_duration > max_duration:
             cmd.extend(["-t", f"{target_duration:.2f}"])
 
         if aspect_ratio <= 0.85:
@@ -968,6 +983,7 @@ def generate_post_bundle(
     publish_at: str = "",
     keyword: str = "CORVO",
     max_duration: float = 12.0,
+    trim_start: float = 0.0,
     enhance_video: bool = True,
     cover_image: Path | None = None,
     update_docs: bool = True,
@@ -995,6 +1011,7 @@ def generate_post_bundle(
         max_duration=max_duration,
         enhance_video=enhance_video,
         price=price,
+        trim_start=trim_start,
     )
 
     if cover_image is not None and cover_image.exists():
@@ -1040,6 +1057,7 @@ def generate_post_bundle(
         hook=hook,
         category=category,
         keyword=keyword,
+        price=price,
     )
     caption_out.write_text(caption_text, encoding="utf-8")
 

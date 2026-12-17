@@ -50,9 +50,21 @@ class TestReelGeneratorAndVitrine(unittest.TestCase):
             title="SSD NVMe 1TB",
             hook="Upgrade rápido para PC e notebook.",
             category="hardware",
+            price="R$ 380 a R$ 420",
         )
         self.assertIn("#pcgamerbrasil", hw_caption)
         self.assertIn("#hardwarebrasil", hw_caption)
+        self.assertIn("Faixa de preço: R$ 380 a R$ 420.", hw_caption)
+
+        # Não duplica preço se o hook já trouxer R$
+        no_dup_caption = build_caption(
+            episode_code="#13",
+            title="Mouse Sem Fio",
+            hook="Mouse leve na faixa de R$ 170 a R$ 200.",
+            category="setup",
+            price="R$ 170 a R$ 200",
+        )
+        self.assertEqual(no_dup_caption.count("R$ 170 a R$ 200"), 1)
 
     def test_compute_cta_window_matches_proportional_timing(self) -> None:
         self.assertEqual(compute_cta_window(2.5), (0.3, 2.2))
