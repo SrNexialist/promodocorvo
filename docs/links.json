@@ -1,8 +1,107 @@
 {
   "brand": "Promos do Corvo",
   "handle": "@promo.corvo",
-  "updated_at": "2026-12-14T20:30:58-03:00",
+  "updated_at": "2026-12-23T12:35:28-03:00",
   "items": [
+    {
+      "ep": 30,
+      "code": "#30",
+      "title": "Fechadura Digital Intelbras FR 101",
+      "category": "Tech",
+      "price": "R$ 277,40 no Pix",
+      "url": "https://s.shopee.com.br/3g6FeMAH8u",
+      "cover": "covers/ep-30.jpg",
+      "publish_at": "2027-01-03T05:30:00-03:00",
+      "updated_at": "2026-12-23T12:31:48-03:00"
+    },
+    {
+      "ep": 29,
+      "code": "#29",
+      "title": "Mini Projetor HY320",
+      "category": "Tech",
+      "price": "R$ 269,98",
+      "url": "https://s.shopee.com.br/1BOucthMqb",
+      "cover": "covers/ep-29.jpg",
+      "publish_at": "2027-01-02T17:30:00-03:00",
+      "updated_at": "2026-12-23T12:31:47-03:00"
+    },
+    {
+      "ep": 28,
+      "code": "#28",
+      "title": "Microfone Fifine K688",
+      "category": "Tech",
+      "price": "R$ 439,00",
+      "url": "https://s.shopee.com.br/80FEicHZTW",
+      "cover": "covers/ep-28.jpg",
+      "publish_at": "2027-01-01T05:30:00-03:00",
+      "updated_at": "2026-12-23T12:31:46-03:00"
+    },
+    {
+      "ep": 27,
+      "code": "#27",
+      "title": "Monitor Portátil BETTDOW 15,6\"",
+      "category": "Tech",
+      "price": "R$ 489,00",
+      "url": "https://s.shopee.com.br/9fNSkXjno3",
+      "cover": "covers/ep-27.jpg",
+      "publish_at": "2026-12-31T17:30:00-03:00",
+      "updated_at": "2026-12-23T12:31:46-03:00"
+    },
+    {
+      "ep": 26,
+      "code": "#26",
+      "title": "Philips OneBlade QP2824/10",
+      "category": "Tech",
+      "price": "R$ 227,91 no Pix",
+      "url": "https://s.shopee.com.br/80FElRmPy2",
+      "cover": "covers/ep-26.jpg",
+      "publish_at": "2026-12-30T05:30:00-03:00",
+      "updated_at": "2026-12-23T12:31:45-03:00"
+    },
+    {
+      "ep": 25,
+      "code": "#25",
+      "title": "Ventilador Mondial Super Power",
+      "category": "Tech",
+      "price": "R$ 139,90",
+      "url": "https://s.shopee.com.br/8VBVJVyTNz",
+      "cover": "covers/ep-25.jpg",
+      "publish_at": "2026-12-29T17:30:00-03:00",
+      "updated_at": "2026-12-23T12:35:28-03:00"
+    },
+    {
+      "ep": 24,
+      "code": "#24",
+      "title": "Teclado Magnético Attack Shark X68HE",
+      "category": "Tech",
+      "price": "R$ 292,64",
+      "url": "https://s.shopee.com.br/5q0p4D9gXx",
+      "cover": "covers/ep-24.jpg",
+      "publish_at": "2026-12-28T05:30:00-03:00",
+      "updated_at": "2026-12-23T12:31:44-03:00"
+    },
+    {
+      "ep": 23,
+      "code": "#23",
+      "title": "Deskpad 90x40 Couro Sintético",
+      "category": "Tech",
+      "price": "R$ 41,90",
+      "url": "https://s.shopee.com.br/AAJjLOVpn6",
+      "cover": "covers/ep-23.jpg",
+      "publish_at": "2026-12-27T17:30:00-03:00",
+      "updated_at": "2026-12-23T12:31:43-03:00"
+    },
+    {
+      "ep": 22,
+      "code": "#22",
+      "title": "Luminária Circular Portátil",
+      "category": "Décor & Cozy",
+      "price": "R$ 38,88",
+      "url": "https://s.shopee.com.br/7VIy9O8Gsg",
+      "cover": "covers/ep-22.jpg",
+      "publish_at": "2026-12-26T05:30:00-03:00",
+      "updated_at": "2026-12-23T12:31:42-03:00"
+    },
     {
       "ep": 21,
       "code": "#21",
