@@ -24,6 +24,7 @@ from src.reel_generator import (
     DOCS_DIR,
     OUTPUT_DIR,
     generate_post_bundle,
+    resolve_category,
 )
 
 STUDIO_DIR = BASE_DIR / "studio"
@@ -121,13 +122,7 @@ def update_vitrine_entry(
     data = json.loads(links_path.read_text(encoding="utf-8"))
     items = data.get("items", []) if isinstance(data, dict) else []
 
-    raw_cat = category.strip()
-    if raw_cat.lower() in CATEGORY_LABELS:
-        cat_label = CATEGORY_LABELS[raw_cat.lower()][0]
-    elif raw_cat in {"Hardware", "Tech", "Décor & Cozy"}:
-        cat_label = raw_cat
-    else:
-        cat_label = "Tech"
+    cat_label, _ = resolve_category(category)
 
     clean_publish = publish_at.strip()
     if len(clean_publish) == 16 and "T" in clean_publish:

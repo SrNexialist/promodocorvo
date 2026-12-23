@@ -86,12 +86,23 @@
         .map((item) => item.category)
         .filter(Boolean)
     );
+    const existingCats = new Set();
     chipsContainer.querySelectorAll("button[data-category]").forEach((chip) => {
       const cat = chip.dataset.category || "all";
+      existingCats.add(cat);
       if (cat === "all") return;
       const hasItems = releasedCategories.has(cat);
       chip.hidden = !hasItems;
       chip.classList.toggle("hidden", !hasItems);
+    });
+    releasedCategories.forEach((cat) => {
+      if (existingCats.has(cat)) return;
+      const btn = document.createElement("button");
+      btn.className = "chip";
+      btn.dataset.category = cat;
+      btn.type = "button";
+      btn.textContent = cat;
+      chipsContainer.appendChild(btn);
     });
     if (activeCategory !== "all" && !releasedCategories.has(activeCategory)) {
       activeCategory = "all";

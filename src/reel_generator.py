@@ -38,11 +38,32 @@ _AUDIO_RE = re.compile(r"Stream\s+#\d+:\d+.*?: Audio:")
 
 CATEGORY_LABELS: dict[str, tuple[str, str]] = {
     "hardware": ("Hardware", "#pcgamerbrasil #hardwarebrasil #upgradepc"),
+    "hardware_upgrade": ("Hardware & Upgrade", "#pcgamerbrasil #hardwarebrasil #upgradepc"),
     "tech": ("Tech", "#setupbrasil #setupgamerbr #perifericos"),
     "setup": ("Tech", "#setupbrasil #setupgamerbr #perifericos"),
+    "setup_perifericos": ("Setup & Periféricos", "#setupbrasil #setupgamerbr #perifericos"),
     "gadgets": ("Tech", "#gadgetsbrasil #tecnologiabrasil #achadinhostech"),
+    "gadgets_energia": ("Gadgets & Energia", "#gadgetsbrasil #tecnologiabrasil #achadinhostech"),
     "decor": ("Décor & Cozy", "#decoracaobrasil #quartocozy #homeofficebrasil"),
+    "decor_workspace": ("Décor & Workspace", "#decoracaobrasil #workspacebrasil #homeofficebrasil"),
+    "conforto_casa": ("Conforto & Casa", "#casabrasil #homeofficebrasil #conforto"),
+    "cuidado_pessoal": ("Cuidado Pessoal", "#cuidadopessoal #rotinamasculina #achadinhostech"),
+    "casa_inteligente": ("Casa Inteligente", "#casainteligente #smarthomebrasil #segurancaresidencial"),
 }
+
+
+def resolve_category(category: str) -> tuple[str, str]:
+    """Resolve chave interna ou rótulo personalizado para (label_exibicao, hashtags)."""
+    raw = (category or "").strip()
+    if not raw:
+        return "Tech", "#setupbrasil #perifericos"
+    low = raw.lower()
+    if low in CATEGORY_LABELS:
+        return CATEGORY_LABELS[low]
+    for label, tags in CATEGORY_LABELS.values():
+        if label.lower() == low:
+            return label, tags
+    return raw, "#achadinhosbrasil #shopeebrasil"
 
 
 @dataclass(frozen=True)
@@ -136,7 +157,7 @@ def build_caption(
     price: str = "",
 ) -> str:
     """Gera legenda pronta no padrão de conversão e ancoragem Brasil do @promo.corvo."""
-    _, extra_tags = CATEGORY_LABELS.get(category.strip().lower(), ("Tech", "#setupbrasil #perifericos"))
+    _, extra_tags = resolve_category(category)
     clean_title = title.strip()
     clean_hook = hook.strip()
     clean_price = price.strip()
@@ -526,10 +547,9 @@ def render_cover_image(
     draw.rectangle((18, 18, size - 18, size - 18), outline=(*THEME["bronze"], 190), width=4)
     draw.rectangle((30, 30, size - 30, size - 30), outline=(*THEME["bronze"], 95), width=2)
 
-    # Selo #EP no canto superior esquerdo + categoria
-    cat_label, _ = CATEGORY_LABELS.get(category.strip().lower(), ("Tech", ""))
+    # Selo #EP no canto superior esquerdo + categoria (com ajuste automático de fonte para não tocar a logo)
+    cat_label, _ = resolve_category(category)
     ep_font = _load_font(44, bold=True)
-    cat_font = _load_font(30, bold=True)
 
     ep_box = draw.textbbox((0, 0), episode_code, font=ep_font)
     ep_w = (ep_box[2] - ep_box[0]) + 48
@@ -537,16 +557,29 @@ def render_cover_image(
     draw.text((78, 68), episode_code, font=ep_font, fill=(255, 250, 245, 255))
 
     cat_text = f"•  {cat_label.upper()}  •"
-    cat_box = draw.textbbox((0, 0), cat_text, font=cat_font)
-    cat_w = (cat_box[2] - cat_box[0]) + 42
+    cat_left = 54 + ep_w + 18
+    max_cat_w = (size - 186 - 18) - cat_left
+    cat_font = _load_font(30, bold=True)
+    cat_pad = 42
+    for fsize, pad in ((30, 42), (26, 36), (23, 30), (20, 26)):
+        cand_font = _load_font(fsize, bold=True)
+        cand_box = draw.textbbox((0, 0), cat_text, font=cand_font)
+        if (cand_box[2] - cand_box[0]) + pad <= max_cat_w or fsize == 20:
+            cat_font = cand_font
+            cat_pad = pad
+            cat_box = cand_box
+            break
+    cat_w = min(max_cat_w, (cat_box[2] - cat_box[0]) + cat_pad)
+    cat_h = cat_box[3] - cat_box[1]
+    cat_text_y = 62 + ((62 - cat_h) // 2) - cat_box[1]
     draw.rounded_rectangle(
-        (54 + ep_w + 18, 62, 54 + ep_w + 18 + cat_w, 124),
+        (cat_left, 62, cat_left + cat_w, 124),
         radius=18,
         fill=(*THEME["bg_dark"], 220),
         outline=(*THEME["bronze"], 200),
         width=2,
     )
-    draw.text((54 + ep_w + 39, 75), cat_text, font=cat_font, fill=(*THEME["parchment"], 255))
+    draw.text((cat_left + cat_pad // 2, cat_text_y), cat_text, font=cat_font, fill=(*THEME["parchment"], 255))
 
     logo = _make_circular_logo(132)
     if logo is not None:
@@ -660,9 +693,8 @@ def render_reel_cover_image(
     draw.rectangle((34, safe_top + 12, width - 34, safe_bottom - 12), outline=(*THEME["bronze"], 95), width=2)
 
     # Selo #EP + categoria + logo circular no topo da zona segura 3:4
-    cat_label, _ = CATEGORY_LABELS.get(category.strip().lower(), ("Tech", ""))
+    cat_label, _ = resolve_category(category)
     ep_font = _load_font(44, bold=True)
-    cat_font = _load_font(30, bold=True)
 
     header_y = safe_top + 42
     ep_box = draw.textbbox((0, 0), episode_code, font=ep_font)
@@ -671,16 +703,29 @@ def render_reel_cover_image(
     draw.text((82, header_y + 14), episode_code, font=ep_font, fill=(255, 250, 245, 255))
 
     cat_text = f"•  {cat_label.upper()}  •"
-    cat_box = draw.textbbox((0, 0), cat_text, font=cat_font)
-    cat_w = (cat_box[2] - cat_box[0]) + 42
+    cat_left = 58 + ep_w + 18
+    max_cat_w = (width - 190 - 18) - cat_left
+    cat_font = _load_font(30, bold=True)
+    cat_pad = 42
+    for fsize, pad in ((30, 42), (26, 36), (23, 30), (20, 26)):
+        cand_font = _load_font(fsize, bold=True)
+        cand_box = draw.textbbox((0, 0), cat_text, font=cand_font)
+        if (cand_box[2] - cand_box[0]) + pad <= max_cat_w or fsize == 20:
+            cat_font = cand_font
+            cat_pad = pad
+            cat_box = cand_box
+            break
+    cat_w = min(max_cat_w, (cat_box[2] - cat_box[0]) + cat_pad)
+    cat_h = cat_box[3] - cat_box[1]
+    cat_text_y = header_y + 8 + ((62 - cat_h) // 2) - cat_box[1]
     draw.rounded_rectangle(
-        (58 + ep_w + 18, header_y + 8, 58 + ep_w + 18 + cat_w, header_y + 70),
+        (cat_left, header_y + 8, cat_left + cat_w, header_y + 70),
         radius=18,
         fill=(*THEME["bg_dark"], 220),
         outline=(*THEME["bronze"], 200),
         width=2,
     )
-    draw.text((58 + ep_w + 39, header_y + 21), cat_text, font=cat_font, fill=(*THEME["parchment"], 255))
+    draw.text((cat_left + cat_pad // 2, cat_text_y), cat_text, font=cat_font, fill=(*THEME["parchment"], 255))
 
     logo = _make_circular_logo(132)
     if logo is not None:
@@ -931,7 +976,7 @@ def upsert_vitrine_entry(
     else:
         items = []
 
-    cat_label, _ = CATEGORY_LABELS.get(category.strip().lower(), ("Tech", ""))
+    cat_label, _ = resolve_category(category)
     new_entry: dict[str, Any] = {
         "ep": ep,
         "code": episode_code,
